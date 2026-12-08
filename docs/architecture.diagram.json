@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "zones": [
+    { "id": "car", "title": "In the car", "x": 20, "y": 20, "w": 360, "h": 560 },
+    { "id": "home", "title": "Home server · Podman", "x": 520, "y": 20, "w": 440, "h": 560 },
+    { "id": "use", "title": "How you check it", "x": 1080, "y": 20, "w": 220, "h": 560 }
+  ],
+  "boxes": [
+    { "id": "elm", "kind": "plain", "x": 40, "y": 80, "w": 150, "h": 64, "name": "ELM327", "detail": "engine (OBD2)" },
+    { "id": "gps", "kind": "plain", "x": 210, "y": 80, "w": 150, "h": 64, "name": "GPS", "detail": "head unit" },
+    { "id": "app", "kind": "own", "x": 85, "y": 230, "w": 230, "h": 72, "name": "Telemetría 307 app", "detail": "Android · Kotlin" },
+    { "id": "queue", "kind": "data", "x": 115, "y": 420, "w": 170, "h": 64, "name": "Local queue", "detail": "Room" },
+    { "id": "funnel", "kind": "external", "x": 540, "y": 230, "w": 180, "h": 72, "name": "Tailscale Funnel", "detail": "ingest only" },
+    { "id": "api", "kind": "own", "x": 770, "y": 230, "w": 170, "h": 72, "name": "car-trace-api", "detail": "FastAPI" },
+    { "id": "db", "kind": "data", "x": 770, "y": 380, "w": 170, "h": 60, "name": "SQLite" },
+    { "id": "bot", "kind": "own", "x": 770, "y": 490, "w": 170, "h": 72, "name": "car-trace-bot", "detail": "Python" },
+    { "id": "panel", "kind": "plain", "x": 1100, "y": 230, "w": 180, "h": 72, "name": "Web panel", "detail": "map · charts" },
+    { "id": "you", "kind": "person", "x": 1145, "y": 372, "w": 90, "h": 64, "name": "You" },
+    { "id": "telegram", "kind": "external", "x": 1100, "y": 490, "w": 180, "h": 72, "name": "Telegram", "detail": "/donde · /averias" }
+  ],
+  "arrows": [
+    { "from": "elm", "to": "app", "label": "Bluetooth" },
+    { "from": "gps", "to": "app" },
+    { "from": "app", "to": "queue", "label": "no coverage:\nwaits here" },
+    { "from": "app", "to": "funnel", "label": "batches every\n10–30 s" },
+    { "from": "funnel", "to": "api" },
+    { "from": "api", "to": "db", "label": "writes" },
+    { "from": "bot", "to": "db", "label": "reads" },
+    { "from": "panel", "to": "api", "label": "Tailscale\nonly" },
+    { "from": "bot", "to": "telegram", "heads": "both" },
+    { "from": "you", "to": "panel" },
+    { "from": "you", "to": "telegram", "heads": "both" }
+  ]
+}
