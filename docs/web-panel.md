@@ -5,7 +5,8 @@ A read-only panel served by the `api` container, with no login:
 - **Overview (Resumen):** the month's figures (km, trips and time at the wheel), a heat map of the last year and bars for the last 12 months.
 - **Trips (Trayectos):** list and detail with a map of the route and synchronised charts.
 - **Fault codes (Averías):** active and pending codes, with history.
-- **Warnings (Avisos):** six kinds derived from the data: new fault code, hot engine, low battery, abnormal load, trip without engine data and missing data.
+- **Warnings (Avisos):** six kinds derived from the data: new fault code, hot engine, low battery, abnormal charging voltage, trip without engine data and missing data.
+- **Location (Ubicación):** where the car is now. Parked, it shows the spot and a button to get directions; moving, it shows the live position with speed and rpm.
 
 It opens at `http://<tailscale-ip>:8090/` and is reachable only through Tailscale: Funnel exposes the ingest route alone and any other returns 404. The maps use OpenStreetMap tiles downloaded by the server; the browser never connects to OSM.
 

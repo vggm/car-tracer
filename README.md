@@ -7,7 +7,7 @@ Home-made telemetry for a Peugeot 307, shipped as the app **Telemetría 307**: k
 ## What it does
 
 - **Tells you where the car is.** A Telegram bot answers `/donde` with the last position and whether the car is moving or parked.
-- **Keeps the trip history.** Every trip is stored with its route, distance, duration and engine data.
+- **Keeps the trip history.** Every trip can be reviewed with its route, distance, duration and engine data.
 - **Watches the engine.** It reads RPM, speed, coolant temperature, load and fault codes through the ELM327.
 - **Shows it all in a web panel.** Monthly figures, trips on a map with charts, fault codes and warnings, visible only inside the private network.
 - **Loses nothing without coverage.** Readings wait on the tablet and are sent when the connection returns.
@@ -29,11 +29,11 @@ Home-made telemetry for a Peugeot 307, shipped as the app **Telemetría 307**: k
 | Tablet app | Kotlin, Jetpack Compose, Room, OkHttp, coroutines | Classic Bluetooth, start on boot and background work are native to Android |
 | Car data | ELM327 over OBD2, classic Bluetooth | Already proven on this car, with no wiring |
 | Server | Python 3.12, FastAPI, pydantic, httpx, managed with uv | Reuses the backend of an earlier project |
-| Storage | SQLite | One car needs no more than a single file |
+| Storage | SQLite | Low data volume, and lighter on memory than PostgreSQL |
 | Web panel | Static ES modules, Leaflet, uPlot | No build step; the libraries are vendored in the repo |
-| Phone access | Telegram bot (long polling) | Only outbound connections, works without a VPN and delivers alerts |
+| Phone access | Telegram bot (long polling) | Only outbound connections, works without a VPN and can deliver alerts |
 | Network | Tailscale, with Funnel for the ingest route only | Plain HTTPS from the tablet, with no open ports and no public IP |
-| Deployment | Podman with `podman-compose`, two containers | Same container setup as the rest of the home server |
+| Deployment | Podman with `podman-compose`, two containers | One command brings up the API and the bot |
 
 The reasoning behind each choice, and the options discarded, are in [03 · Architecture and decisions](docs/03-architecture-and-decisions.md).
 
@@ -44,10 +44,10 @@ The reasoning behind each choice, and the options discarded, are in [03 · Archi
 | Data contract tablet → server | Done ([`docs/contract/ingest-v1.md`](docs/contract/ingest-v1.md)) |
 | Ingest server (FastAPI + SQLite) | Done and deployed |
 | Telegram bot (`/donde`, `/trayectos`, `/estado`, `/averias`, `/escanear`, `/borrar_averias`) | Done and deployed |
-| Android app (GPS, ELM327, queue, upload, automatic start, simulated mode) | Done; being validated on the tablet |
-| Test in the car with the real ELM327 | Pending |
-| Web panel with map, trips and charts | Done |
-| Alerts for fault codes, voltage and maintenance | Pending |
+| Android app (GPS, ELM327, queue, upload, simulated mode) | Done; starting by itself after the head unit sleeps is still open |
+| Test in the car with the real ELM327 | Done |
+| Web panel with map, trips, charts, location, fault codes and warnings | Done |
+| Push alerts on Telegram and maintenance reminders | Pending |
 
 ## Getting started
 

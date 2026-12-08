@@ -27,7 +27,7 @@ Drive for half an hour and check that the reading does not drop and that the RPM
 | The car's current kilometres, for maintenance | Pending; can be entered later |
 | Exact Android version of the tablet (13 or 14) | Not blocking: an app built for Android 14 works on both |
 | Is there any data you want to add to or remove from the initial proposal? | The proposal in [01 · Vision and scope](01-vision-and-scope.md) was never confirmed |
-| Is it accepted that Telegram sees the locations the bot sends? | Assumed; can be revisited if privacy becomes a priority |
+| Is it accepted that Telegram sees the locations the bot sends? | Accepted; can be revisited if privacy becomes a priority |
 | Is the comfort CAN bus worth it? | For later, depending on how useful OBD2 turns out to be |
 
 ## Assumptions

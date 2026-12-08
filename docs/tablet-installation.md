@@ -8,7 +8,7 @@ The app's interface is in Spanish, so the labels quoted below are the ones you w
 
 - The signed APK: `telemetria-307-0.1.0.apk` (in the repo's `dist/` and in the Windows Downloads folder).
 - A USB stick.
-- The ingest token, which is in `~/server-apps/.env` on lnk-server. Do not copy it by hand: in step 1 it travels in a file.
+- The ingest token, which is in `~/server-apps/.env` on the server. Do not copy it by hand: in step 1 it travels in a file.
 - The server URL: `https://<server>.<tailnet>.ts.net/api/v1/ingest` (the full path, with `/api/v1/ingest`; yours is shown by `tailscale funnel status` on the server).
 
 ## 1. Prepare the USB stick
@@ -17,7 +17,7 @@ The app's interface is in Spanish, so the labels quoted below are the ones you w
 2. Save the token in a text file on the USB stick. From WSL, replacing `<DRIVE>` with the stick's drive letter in Windows (for example `e`):
 
    ```bash
-   ssh lnk@<TAILSCALE_IP> "grep '^CAR_TRACE_INGEST_TOKEN=' ~/server-apps/.env | cut -d= -f2- | tr -d '\"'" > /mnt/<DRIVE>/token.txt
+   ssh <user>@<TAILSCALE_IP> "grep '^CAR_TRACE_INGEST_TOKEN=' ~/server-apps/.env | cut -d= -f2- | tr -d '\"'" > /mnt/<DRIVE>/token.txt
    ```
 
 3. When the installation is finished, **delete `token.txt` from the USB stick and from the tablet**.
