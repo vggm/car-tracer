@@ -1,0 +1,94 @@
+# Installing on the tablet (Junsun) and testing in simulated mode
+
+A guide to installing Telemetría 307 on the car's head unit and validating it: the app starts by itself, sends simulated data and `/donde` reflects it. Neither the ELM327 nor driving is needed.
+
+The app's interface is in Spanish, so the labels quoted below are the ones you will see on screen.
+
+## 0. What you need
+
+- The signed APK: `telemetria-307-0.1.0.apk` (in the repo's `dist/` and in the Windows Downloads folder).
+- A USB stick.
+- The ingest token, which is in `~/server-apps/.env` on lnk-server. Do not copy it by hand: in step 1 it travels in a file.
+- The server URL: `https://<server>.<tailnet>.ts.net/api/v1/ingest` (the full path, with `/api/v1/ingest`; yours is shown by `tailscale funnel status` on the server).
+
+## 1. Prepare the USB stick
+
+1. Copy the APK to the USB stick.
+2. Save the token in a text file on the USB stick. From WSL, replacing `<DRIVE>` with the stick's drive letter in Windows (for example `e`):
+
+   ```bash
+   ssh lnk@<TAILSCALE_IP> "grep '^CAR_TRACE_INGEST_TOKEN=' ~/server-apps/.env | cut -d= -f2- | tr -d '\"'" > /mnt/<DRIVE>/token.txt
+   ```
+
+3. When the installation is finished, **delete `token.txt` from the USB stick and from the tablet**.
+
+## 2. Install the APK
+
+1. Plug the USB stick into the Junsun and open it with the file manager.
+2. Tap the APK. If Android asks, allow installing apps from unknown sources for the file manager.
+3. Install and open **Telemetría 307**.
+
+## 3. First time: permissions
+
+The app guides you step by step. Grant them in this order:
+
+| Step | What to choose |
+| --- | --- |
+| Location | "Mientras se usa la app" |
+| Background location | Android opens the settings: choose **"Permitir todo el tiempo"** |
+| Bluetooth (nearby devices) | Allow |
+| Notifications | Allow (it can be skipped, but it helps to see the status) |
+| Battery | Allow the app not to be optimised. If the Junsun does not offer the screen, tap "Omitir" |
+| Autostart | Look in the Junsun's settings for an **autostart** list, **background apps** or similar and add Telemetría 307. Then tap "Hecho" |
+
+If you deny a permission by mistake and it does not appear again, the app offers **"Abrir ajustes de la app"** to grant it by hand. The **"Ajustes"** button is available at all times.
+
+## 4. Settings
+
+1. Open **Ajustes** in the app.
+2. **Server URL:** the one from step 0.
+3. **Token:** open `token.txt` from the USB stick, copy it and paste it (the eye shows or hides the text so you can check it).
+4. Turn on **simulated mode**. The adapter is not needed in this test.
+5. **Guardar.** Delete `token.txt` from the USB stick and from the tablet.
+
+## 5. Tests
+
+Before starting, open the car's bot in Telegram and send it `/start` once.
+
+| # | Test | It passes if… |
+| --- | --- | --- |
+| 1 | With the ignition on, open **Estado** | Service active; "Último envío" changes to **"Enviado · N/0/0"** in under a minute; the pending count goes down |
+| 2 | Send `/donde` to the bot | It answers **"🚗 En marcha · …"** with a pin in the centre of Madrid (that is the simulated route) |
+| 3 | Note the **"Arranque nº"** in Estado. Turn the ignition off, wait 2 minutes and turn it back on **without touching the tablet** | The notification "Telemetría 307 activa" appears; in Estado the service is active and **"Arranque nº" has gone up**; `/donde` says "En marcha" again within a couple of minutes |
+| 4 | With the ignition off for more than 5 minutes, send `/donde` | It answers **"🅿️ Aparcado desde las HH:MM"** with the last position |
+| 5 | If the tablet suspends instead of powering down (it comes back instantly with whatever you had open), leave the ignition off for more than 1 minute and come back | The data keeps arriving (I check it on the server: a new session with the `resumed` event must appear) |
+| 6 | Use navigation, music and a call as usual | Nothing gets slower or cuts out |
+
+### What to note down and send me
+
+- The "Arranque nº" before and after test 3.
+- Whatever "Último envío" and "Errores" say on the Estado screen if something fails (a photo will do).
+- If the app **does not start by itself** in test 3, tell me which message or notification you see and we will investigate with `adb logcat`.
+
+### About the "Arranque nº"
+
+The app identifies each boot with `Settings.Global.BOOT_COUNT`:
+
+- If it **goes up** with every ignition cycle: correct.
+- If it stays at **0** ("desconocido (0)", in red): the app keeps the time in memory only; that is acceptable, but let me know.
+- If it stays at the **same number greater than 0**: the times of different boots could get mixed. **Stop the test and let me know.**
+- Alternative with adb: `adb logcat -s CarTrace` (line `BOOT_COUNT=<n>` when the service starts) or `adb shell settings get global boot_count`.
+
+## 6. If something fails
+
+| Symptom in Estado | Likely cause | What to do |
+| --- | --- | --- |
+| "Token incorrecto" | Token pasted wrongly | Paste it again from the file |
+| "Reintentando: io: …" | No data connection or server down | Check mobile data; it resends by itself when the connection returns |
+| "Reintentando: http 404" | URL without `/api/v1/ingest` | Fix the URL |
+| The service does not start when the ignition is turned on | Firmware that kills apps, or autostart is missing | Review battery and autostart (step 3) |
+| "Arranque nº" does not change | See the previous section | Let me know |
+
+## 7. After the test
+
+Do not turn simulated mode off yet. When we do the test in the car with the ELM327, I will delete the simulated data on the server, you will choose the ELM327 in Ajustes and you will turn simulated mode off.
