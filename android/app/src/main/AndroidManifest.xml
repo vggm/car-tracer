@@ -30,8 +30,7 @@
 
         <activity
             android:name=".WakeAnchorActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
+            android:exported="true"
             android:launchMode="singleInstance"
             android:taskAffinity="dev.lnk.cartrace.anchor"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"

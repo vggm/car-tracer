@@ -28,6 +28,10 @@ class WakeAnchorActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_ON), Context.RECEIVER_NOT_EXPORTED)
+        PrefsPendingDiagStore(this).add(
+            "autostart.anchor_shown",
+            Autostart.anchorShownText(referrer?.host, savedInstanceState != null),
+        )
     }
 
     override fun onResume() {

@@ -20,7 +20,7 @@ object Autostart {
     }
 
     fun isNewExit(exitMs: Long, lastReportedMs: Long?): Boolean =
-        lastReportedMs == null || exitMs > lastReportedMs
+        lastReportedMs == null || exitMs != lastReportedMs
 
     fun reasonName(reason: Int): String = when (reason) {
         ApplicationExitInfo.REASON_UNKNOWN -> "UNKNOWN"
@@ -37,8 +37,14 @@ object Autostart {
         ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED"
         ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED"
         ApplicationExitInfo.REASON_OTHER -> "OTHER"
+        ApplicationExitInfo.REASON_FREEZER -> "FREEZER"
+        ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE -> "PACKAGE_STATE_CHANGE"
+        ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "PACKAGE_UPDATED"
         else -> "REASON_$reason"
     }
+
+    fun anchorShownText(referrerHost: String?, restored: Boolean): String =
+        "by=${if (referrerHost.isNullOrBlank()) "-" else referrerHost} restored=$restored"
 
     fun exitText(
         reason: String,
