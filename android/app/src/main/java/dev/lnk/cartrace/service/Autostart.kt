@@ -1,0 +1,59 @@
+package dev.lnk.cartrace.service
+
+import android.app.ApplicationExitInfo
+
+enum class ArmAction { ARM, NO_OVERLAY }
+
+enum class AnchorAction { STAY, WAKE, NONE }
+
+/** Pure decision logic for autostart; the Android glue lives elsewhere. */
+object Autostart {
+    const val SCREEN_OFF_WINDOW_MS = 600_000L
+
+    fun onScreenOff(overlayGranted: Boolean): ArmAction =
+        if (overlayGranted) ArmAction.ARM else ArmAction.NO_OVERLAY
+
+    fun onAnchorVisible(interactive: Boolean, alreadyWoke: Boolean): AnchorAction = when {
+        alreadyWoke -> AnchorAction.NONE
+        interactive -> AnchorAction.WAKE
+        else -> AnchorAction.STAY
+    }
+
+    fun isNewExit(exitMs: Long, lastReportedMs: Long?): Boolean =
+        lastReportedMs == null || exitMs > lastReportedMs
+
+    fun reasonName(reason: Int): String = when (reason) {
+        ApplicationExitInfo.REASON_UNKNOWN -> "UNKNOWN"
+        ApplicationExitInfo.REASON_EXIT_SELF -> "EXIT_SELF"
+        ApplicationExitInfo.REASON_SIGNALED -> "SIGNALED"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY"
+        ApplicationExitInfo.REASON_CRASH -> "CRASH"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE"
+        ApplicationExitInfo.REASON_ANR -> "ANR"
+        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "INITIALIZATION_FAILURE"
+        ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "PERMISSION_CHANGE"
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCE_USAGE"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
+        ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED"
+        ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED"
+        ApplicationExitInfo.REASON_OTHER -> "OTHER"
+        else -> "REASON_$reason"
+    }
+
+    fun exitText(
+        reason: String,
+        description: String?,
+        exitMs: Long,
+        lastScreenOffMs: Long?,
+        nowMs: Long,
+    ): String {
+        val desc = if (description.isNullOrBlank()) "-" else description
+        val base = "reason=$reason desc=$desc exit_age_s=${(nowMs - exitMs) / 1000}"
+        val sinceOff = lastScreenOffMs?.let { exitMs - it }
+        return if (sinceOff != null && sinceOff in 0..SCREEN_OFF_WINDOW_MS) {
+            "$base after_screen_off_s=${sinceOff / 1000}"
+        } else {
+            base
+        }
+    }
+}
