@@ -10,32 +10,32 @@ import org.junit.Test
 class PermissionsTest {
     private val all = setOf(
         Permissions.FINE_LOCATION, Permissions.BACKGROUND_LOCATION,
-        Permissions.BLUETOOTH_CONNECT, Permissions.POST_NOTIFICATIONS, Permissions.AUTOSTART_SEEN,
+        Permissions.BLUETOOTH_CONNECT, Permissions.POST_NOTIFICATIONS,
     )
 
     @Test fun orderIsFineThenBackground() {
-        assertEquals(OnboardingStep.FINE_LOCATION, Permissions.nextStep(emptySet(), false))
+        assertEquals(OnboardingStep.FINE_LOCATION, Permissions.nextStep(emptySet(), false, false))
         assertEquals(
             OnboardingStep.BACKGROUND_LOCATION,
-            Permissions.nextStep(setOf(Permissions.FINE_LOCATION), false),
+            Permissions.nextStep(setOf(Permissions.FINE_LOCATION), false, false),
         )
         assertEquals(
             OnboardingStep.BLUETOOTH_CONNECT,
-            Permissions.nextStep(setOf(Permissions.FINE_LOCATION, Permissions.BACKGROUND_LOCATION), false),
+            Permissions.nextStep(setOf(Permissions.FINE_LOCATION, Permissions.BACKGROUND_LOCATION), false, false),
         )
     }
 
     @Test fun skipsGranted() {
-        assertEquals(OnboardingStep.BATTERY, Permissions.nextStep(all - Permissions.AUTOSTART_SEEN, false))
-        assertEquals(OnboardingStep.AUTOSTART_INFO, Permissions.nextStep(all - Permissions.AUTOSTART_SEEN, true))
+        assertEquals(OnboardingStep.BATTERY, Permissions.nextStep(all, false, true))
+        assertEquals(OnboardingStep.OVERLAY, Permissions.nextStep(all, true, false))
         assertEquals(
             OnboardingStep.POST_NOTIFICATIONS,
-            Permissions.nextStep(all - Permissions.POST_NOTIFICATIONS - Permissions.AUTOSTART_SEEN, true),
+            Permissions.nextStep(all - Permissions.POST_NOTIFICATIONS, true, true),
         )
     }
 
     @Test fun doneWhenAllGranted() {
-        assertNull(Permissions.nextStep(all, true))
+        assertNull(Permissions.nextStep(all, true, true))
     }
 
     @Test fun outcomeTexts() {
@@ -68,21 +68,33 @@ class PermissionsTest {
     }
 
     @Test fun skippedOptionalStepsAreSkipped() {
-        val base = all - Permissions.AUTOSTART_SEEN - Permissions.POST_NOTIFICATIONS
-        assertEquals(OnboardingStep.POST_NOTIFICATIONS, Permissions.nextStep(base, false))
+        val base = all - Permissions.POST_NOTIFICATIONS
+        assertEquals(OnboardingStep.POST_NOTIFICATIONS, Permissions.nextStep(base, false, false))
         assertEquals(
             OnboardingStep.BATTERY,
-            Permissions.nextStep(base, false, setOf(OnboardingStep.POST_NOTIFICATIONS)),
+            Permissions.nextStep(base, false, false, setOf(OnboardingStep.POST_NOTIFICATIONS)),
         )
         assertEquals(
-            OnboardingStep.AUTOSTART_INFO,
-            Permissions.nextStep(base, false, setOf(OnboardingStep.POST_NOTIFICATIONS, OnboardingStep.BATTERY)),
+            OnboardingStep.OVERLAY,
+            Permissions.nextStep(base, false, false, setOf(OnboardingStep.POST_NOTIFICATIONS, OnboardingStep.BATTERY)),
         )
-        assertNull(Permissions.nextStep(base, false, Permissions.SKIPPABLE))
+        assertNull(Permissions.nextStep(base, false, false, Permissions.SKIPPABLE))
+    }
+
+    @Test fun overlayStepComesLastAndIsSkippable() {
+        assertEquals(OnboardingStep.OVERLAY, Permissions.nextStep(all, batteryExempt = true, overlayGranted = false))
+        assertNull(Permissions.nextStep(all, batteryExempt = true, overlayGranted = true))
+        assertNull(Permissions.nextStep(all, true, false, setOf(OnboardingStep.OVERLAY)))
+        assertEquals(OnboardingStep.BATTERY, Permissions.nextStep(all, batteryExempt = false, overlayGranted = false))
+    }
+
+    @Test fun autostartStatusTexts() {
+        assertEquals("Listo", Formatters.autostart(true))
+        assertEquals("Falta permiso «Mostrar sobre otras apps»", Formatters.autostart(false))
     }
 
     @Test fun requiredStepsCannotBeSkipped() {
-        assertEquals(OnboardingStep.FINE_LOCATION, Permissions.nextStep(emptySet(), false, OnboardingStep.entries.toSet()))
+        assertEquals(OnboardingStep.FINE_LOCATION, Permissions.nextStep(emptySet(), false, false, OnboardingStep.entries.toSet()))
     }
 
     @Test fun serviceStartRequirements() {
