@@ -46,10 +46,10 @@ fun OnboardingScreen(
             "Excluye la app de la optimización de batería para que no se detenga.",
             "Excluir de la optimización",
         )
-        OnboardingStep.AUTOSTART_INFO -> Triple(
+        OnboardingStep.OVERLAY -> Triple(
             "Inicio automático",
-            "Añade Telemetría 307 a la lista de inicio automático de la Junsun (Ajustes → Aplicaciones → Inicio automático o similar).",
-            "Hecho",
+            "Para que Telemetría 307 arranque sola al poner el contacto, activa «Mostrar sobre otras apps» para ella en la pantalla que se abrirá.",
+            "Abrir ajustes",
         )
     }
     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
