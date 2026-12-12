@@ -6,7 +6,7 @@ The app's interface is in Spanish, so the labels quoted below are the ones you w
 
 ## 0. What you need
 
-- The signed APK: `telemetria-307-0.1.0.apk` (in the repo's `dist/` and in the Windows Downloads folder).
+- The signed APK: `telemetria-307-0.1.9.apk` (in the repo's `dist/` and in the Windows Downloads folder).
 - A USB stick.
 - The ingest token, which is in `~/server-apps/.env` on the server. Do not copy it by hand: in step 1 it travels in a file.
 - The server URL: `https://<server>.<tailnet>.ts.net/api/v1/ingest` (the full path, with `/api/v1/ingest`; yours is shown by `tailscale funnel status` on the server).
@@ -76,7 +76,7 @@ The app identifies each boot with `Settings.Global.BOOT_COUNT`:
 
 - If it **goes up** with every ignition cycle: correct.
 - If it stays at **0** ("desconocido (0)", in red): the app keeps the time in memory only; that is acceptable, but let me know.
-- If it stays at the **same number greater than 0**: the times of different boots could get mixed. **Stop the test and let me know.**
+- If it stays at the **same number greater than 0**: this is expected when the unit sleeps, because timestamps use elapsed time, which keeps counting during sleep. It is only a problem if the unit really rebooted (for example after the battery was disconnected) and the number did not go up; in that case the times of different boots could get mixed, so let me know.
 - Alternative with adb: `adb logcat -s CarTrace` (line `BOOT_COUNT=<n>` when the service starts) or `adb shell settings get global boot_count`.
 
 ## 6. If something fails
@@ -86,8 +86,8 @@ The app identifies each boot with `Settings.Global.BOOT_COUNT`:
 | "Token incorrecto" | Token pasted wrongly | Paste it again from the file |
 | "Reintentando: io: …" | No data connection or server down | Check mobile data; it resends by itself when the connection returns |
 | "Reintentando: http 404" | URL without `/api/v1/ingest` | Fix the URL |
-| The service does not start when the ignition is turned on | Firmware that kills apps, or the overlay permission is missing | Check the "Display over other apps" permission (step 3) and the `autostart.*` and `app.exit` entries in the diagnostics report |
-| "Arranque nº" does not change | See the previous section | Let me know |
+| The service does not start when the ignition is turned on | Firmware that kills apps, or the overlay permission is missing | Check the "Display over other apps" permission (step 3) and the `autostart.*` and `app.exit` entries in the diagnostics report from `tools/diag_report.py` |
+| "Arranque nº" does not change | Expected when the unit sleeps instead of rebooting (see the previous section) | Only let me know if the unit really rebooted (e.g. battery disconnected) and the number did not go up |
 
 ## 7. After the test
 
