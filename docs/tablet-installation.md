@@ -39,7 +39,7 @@ The app guides you step by step. Grant them in this order:
 | Bluetooth (nearby devices) | Allow |
 | Notifications | Allow (it can be skipped, but it helps to see the status) |
 | Battery | Allow the app not to be optimised. If the Junsun does not offer the screen, tap "Omitir" |
-| Autostart | Look in the Junsun's settings for an **autostart** list, **background apps** or similar and add Telemetría 307. Then tap "Hecho" |
+| Display over other apps | Tap "Abrir ajustes" and allow **Mostrar sobre otras apps** for Telemetría 307 in the screen that opens. If the Junsun has no such screen, run `adb shell appops set dev.lnk.cartrace SYSTEM_ALERT_WINDOW allow`. It can be skipped, but then the app does not start by itself. Then tap "Hecho" |
 
 If you deny a permission by mistake and it does not appear again, the app offers **"Abrir ajustes de la app"** to grant it by hand. The **"Ajustes"** button is available at all times.
 
@@ -59,7 +59,7 @@ Before starting, open the car's bot in Telegram and send it `/start` once.
 | --- | --- | --- |
 | 1 | With the ignition on, open **Estado** | Service active; "Último envío" changes to **"Enviado · N/0/0"** in under a minute; the pending count goes down |
 | 2 | Send `/donde` to the bot | It answers **"🚗 En marcha · …"** with a pin in the centre of Madrid (that is the simulated route) |
-| 3 | Note the **"Arranque nº"** in Estado. Turn the ignition off, wait 2 minutes and turn it back on **without touching the tablet** | The notification "Telemetría 307 activa" appears; in Estado the service is active and **"Arranque nº" has gone up**; `/donde` says "En marcha" again within a couple of minutes |
+| 3 | Note the **"Arranque nº"** in Estado. Turn the ignition off, wait 2 minutes and turn it back on **without touching the tablet** | A short black flash, then the previous screen, and the notification "Telemetría 307 activa" appears; `/donde` says "En marcha" again within a couple of minutes. **"Arranque nº" may stay the same**, because the unit sleeps instead of rebooting |
 | 4 | With the ignition off for more than 5 minutes, send `/donde` | It answers **"🅿️ Aparcado desde las HH:MM"** with the last position |
 | 5 | If the tablet suspends instead of powering down (it comes back instantly with whatever you had open), leave the ignition off for more than 1 minute and come back | The data keeps arriving (I check it on the server: a new session with the `resumed` event must appear) |
 | 6 | Use navigation, music and a call as usual | Nothing gets slower or cuts out |
@@ -86,7 +86,7 @@ The app identifies each boot with `Settings.Global.BOOT_COUNT`:
 | "Token incorrecto" | Token pasted wrongly | Paste it again from the file |
 | "Reintentando: io: …" | No data connection or server down | Check mobile data; it resends by itself when the connection returns |
 | "Reintentando: http 404" | URL without `/api/v1/ingest` | Fix the URL |
-| The service does not start when the ignition is turned on | Firmware that kills apps, or autostart is missing | Review battery and autostart (step 3) |
+| The service does not start when the ignition is turned on | Firmware that kills apps, or the overlay permission is missing | Check the "Display over other apps" permission (step 3) and the `autostart.*` and `app.exit` entries in the diagnostics report |
 | "Arranque nº" does not change | See the previous section | Let me know |
 
 ## 7. After the test
