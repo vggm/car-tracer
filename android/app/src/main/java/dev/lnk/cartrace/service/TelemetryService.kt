@@ -269,7 +269,12 @@ class TelemetryService : Service() {
         return false
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (started && startId > 1) {
+            scope?.launch { safely("flush pending diag") { diag.flushPending(pendingDiag) } }
+        }
+        return START_STICKY
+    }
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(screenOffReceiver) }
