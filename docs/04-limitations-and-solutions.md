@@ -18,8 +18,8 @@ Known or foreseeable problems, why they matter and how they could be tackled. Th
 | Limitation | Why it matters | Possible solutions |
 | --- | --- | --- |
 | It powers down with the ignition | No data with the car switched off | Accepted. The last point received marks the parking spot. Permanent power only if tracking with the car off is ever wanted |
-| The firmware kills background apps | The app would stop collecting data | Foreground service with a persistent notification, exclude the app from battery optimisation and add it to the firmware's autostart list |
-| It must start without intervention | If it has to be opened by hand, the project fails | Start the app when the system boots; Android 13/14 requires granting location in "Allow all the time" mode |
+| The firmware kills background apps | The app would stop collecting data | Foreground service with a persistent notification, exclude the app from battery optimisation and keep a black wake-anchor screen on top when the screen turns off, so the unit restores it on wake and it restarts the service (needs "display over other apps") |
+| It must start without intervention | If it has to be opened by hand, the project fails | Start the app when the system boots; Android 13/14 requires granting location in "Allow all the time" mode. The unit sleeps rather than reboots, so boot alone is not enough: the wake anchor (see the row above) covers the wake |
 | It may suspend instead of powering down (found while planning) | On resume, the app is still open but the Bluetooth connection is dead and the trip would be mixed with the previous one | Detect the resume from suspend, start a new session and reconnect the adapter |
 | It may boot with the wrong system time (found while planning) | Data with absurd dates (year 2000) | Store an internal clock with each record and set the real time once there is GPS or network, before sending |
 | It may not have Google Play Services | Some location libraries depend on them | Use Android's GPS directly |

@@ -8,7 +8,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class OnboardingStep { FINE_LOCATION, BACKGROUND_LOCATION, BLUETOOTH_CONNECT, POST_NOTIFICATIONS, BATTERY, AUTOSTART_INFO }
+enum class OnboardingStep { FINE_LOCATION, BACKGROUND_LOCATION, BLUETOOTH_CONNECT, POST_NOTIFICATIONS, BATTERY, OVERLAY }
 
 object Permissions {
     const val FINE_LOCATION = Manifest.permission.ACCESS_FINE_LOCATION
@@ -16,13 +16,11 @@ object Permissions {
     const val BLUETOOTH_CONNECT = Manifest.permission.BLUETOOTH_CONNECT
     const val POST_NOTIFICATIONS = Manifest.permission.POST_NOTIFICATIONS
 
-    /** Pseudo-permission: the user acknowledged the autostart hint. */
-    const val AUTOSTART_SEEN = "car-trace.AUTOSTART_SEEN"
-
-    /** First pending onboarding step, or null when everything is done. [granted] holds granted permissions + AUTOSTART_SEEN. */
+    /** First pending onboarding step, or null when everything is done. [granted] holds granted runtime permissions. */
     fun nextStep(
         granted: Set<String>,
         batteryExempt: Boolean,
+        overlayGranted: Boolean,
         skipped: Set<OnboardingStep> = emptySet(),
     ): OnboardingStep? = when {
         FINE_LOCATION !in granted -> OnboardingStep.FINE_LOCATION
@@ -30,12 +28,12 @@ object Permissions {
         BLUETOOTH_CONNECT !in granted -> OnboardingStep.BLUETOOTH_CONNECT
         POST_NOTIFICATIONS !in granted && OnboardingStep.POST_NOTIFICATIONS !in skipped -> OnboardingStep.POST_NOTIFICATIONS
         !batteryExempt && OnboardingStep.BATTERY !in skipped -> OnboardingStep.BATTERY
-        AUTOSTART_SEEN !in granted && OnboardingStep.AUTOSTART_INFO !in skipped -> OnboardingStep.AUTOSTART_INFO
+        !overlayGranted && OnboardingStep.OVERLAY !in skipped -> OnboardingStep.OVERLAY
         else -> null
     }
 
     /** Steps the user may skip (optional for the service to run). */
-    val SKIPPABLE = setOf(OnboardingStep.POST_NOTIFICATIONS, OnboardingStep.BATTERY, OnboardingStep.AUTOSTART_INFO)
+    val SKIPPABLE = setOf(OnboardingStep.POST_NOTIFICATIONS, OnboardingStep.BATTERY, OnboardingStep.OVERLAY)
 
     /** Runtime permission requested by a step, or null for non-permission steps. */
     fun permissionFor(step: OnboardingStep): String? = when (step) {
@@ -76,6 +74,9 @@ object Formatters {
         n <= 0 -> "desconocido (0)"
         else -> n.toString()
     }
+
+    fun autostart(overlayGranted: Boolean): String =
+        if (overlayGranted) "Listo" else "Falta permiso «Mostrar sobre otras apps»"
 
     fun isBootCountSuspicious(n: Int?): Boolean = n != null && n <= 0
 

@@ -53,7 +53,6 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val UI_PREFS = "car-trace-ui"
-private const val K_AUTOSTART_SEEN = "autostart_seen"
 
 private val RUNTIME_PERMISSIONS = listOf(
     Permissions.FINE_LOCATION,
@@ -102,10 +101,8 @@ private fun App() {
         }.toSet()
     }
     val current = remember(tick) {
-        val g = granted.toMutableSet()
-        if (prefs.getBoolean(K_AUTOSTART_SEEN, false)) g += Permissions.AUTOSTART_SEEN
         val exempt = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
-        Permissions.nextStep(g, exempt, skipped)
+        Permissions.nextStep(granted, exempt, Settings.canDrawOverlays(ctx), skipped)
     }
 
     // Re-evaluate when returning from system settings screens.
@@ -152,10 +149,12 @@ private fun App() {
                         Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
                         appDetails(ctx),
                     )
-                    else -> {
-                        prefs.edit().putBoolean(K_AUTOSTART_SEEN, true).apply()
-                        tick++
-                    }
+                    current == OnboardingStep.OVERLAY -> openWithFallbacks(
+                        ctx,
+                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")),
+                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+                        appDetails(ctx),
+                    )
                 }
             },
             onOpenAppSettings = { openWithFallbacks(ctx, appDetails(ctx)) },

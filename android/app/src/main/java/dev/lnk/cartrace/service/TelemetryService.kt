@@ -3,12 +3,18 @@ package dev.lnk.cartrace.service
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.ActivityManager
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.provider.Settings
 import android.util.Log
 import dev.lnk.cartrace.BuildConfig
+import dev.lnk.cartrace.WakeAnchorActivity
 import dev.lnk.cartrace.contract.EventRecord
 import dev.lnk.cartrace.contract.Command
 import dev.lnk.cartrace.contract.Events
@@ -117,13 +123,52 @@ class TelemetryService : Service() {
         })
         started = true
         Status.setServiceRunning(true)
+        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
 
         s.launch {
             // session_start goes in before any source can take a seq number
             safely("session_start") { emitEvent(session.get(), Events.SESSION_START, null) }
             safely("flush pending diag") { diag.flushPending(pendingDiag) }
+            safely("exit info") { reportLastExit() }
             startChildren()
         }
+    }
+
+    private val autostartPrefs by lazy { getSharedPreferences("autostart", Context.MODE_PRIVATE) }
+
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            autostartPrefs.edit().putLong(KEY_LAST_SCREEN_OFF, System.currentTimeMillis()).apply()
+            try {
+                when (Autostart.onScreenOff(Settings.canDrawOverlays(this@TelemetryService))) {
+                    ArmAction.NO_OVERLAY -> reportAsync("autostart.no_overlay", "")
+                    ArmAction.ARM -> {
+                        startActivity(
+                            Intent(this@TelemetryService, WakeAnchorActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                        reportAsync("autostart.armed", "")
+                    }
+                }
+            } catch (e: Exception) {
+                reportAsync("autostart.launch_failed", "${e.javaClass.simpleName}: ${e.message ?: ""}".trim())
+            }
+        }
+    }
+
+    /** Reports why the previous process died, once per exit. */
+    private suspend fun reportLastExit() {
+        val am = getSystemService(ActivityManager::class.java)
+        val info = am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() ?: return
+        val last = if (autostartPrefs.contains(KEY_LAST_EXIT_REPORTED)) autostartPrefs.getLong(KEY_LAST_EXIT_REPORTED, 0) else null
+        if (Autostart.isNewExit(info.timestamp, last)) {
+            val off = if (autostartPrefs.contains(KEY_LAST_SCREEN_OFF)) autostartPrefs.getLong(KEY_LAST_SCREEN_OFF, 0) else null
+            diag.report(
+                "app.exit",
+                Autostart.exitText(Autostart.reasonName(info.reason), info.description, info.timestamp, off, System.currentTimeMillis()),
+            )
+        }
+        autostartPrefs.edit().putLong(KEY_LAST_EXIT_REPORTED, info.timestamp).apply()
     }
 
     /** Emits a diag event; never throws into callers (failures are logged and the diag dropped). */
@@ -224,9 +269,15 @@ class TelemetryService : Service() {
         return false
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (started && startId > 1) {
+            scope?.launch { safely("flush pending diag") { diag.flushPending(pendingDiag) } }
+        }
+        return START_STICKY
+    }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOffReceiver) }
         scope?.cancel()
         scope = null
         synchronized(gpsLock) {
@@ -447,6 +498,8 @@ class TelemetryService : Service() {
     private companion object {
         val SCAN_RESULT_EVENTS = setOf(Events.DTC_SCAN, Events.DTC_SCAN_FAILED, Events.DTC_CLEAR, Events.DTC_CLEAR_FAILED)
         const val TAG = "CarTrace"
+        const val KEY_LAST_SCREEN_OFF = "last_screen_off_ms"
+        const val KEY_LAST_EXIT_REPORTED = "last_exit_reported_ms"
         const val CHANNEL_ID = "telemetry"
         const val NOTIFICATION_ID = 307
         const val SLEEP_TICK_MS = 5_000L
