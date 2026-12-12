@@ -39,7 +39,7 @@ The app guides you step by step. Grant them in this order:
 | Bluetooth (nearby devices) | Allow |
 | Notifications | Allow (it can be skipped, but it helps to see the status) |
 | Battery | Allow the app not to be optimised. If the Junsun does not offer the screen, tap "Omitir" |
-| Display over other apps | Tap "Abrir ajustes" and allow **Mostrar sobre otras apps** for Telemetría 307 in the screen that opens. If the Junsun has no such screen, run `adb shell appops set dev.lnk.cartrace SYSTEM_ALERT_WINDOW allow`. It can be skipped, but then the app does not start by itself. Then tap "Hecho" |
+| Display over other apps | Tap "Abrir ajustes" and allow **Mostrar sobre otras apps** for Telemetría 307 in the screen that opens. If the Junsun has no such screen, run `adb shell appops set dev.lnk.cartrace SYSTEM_ALERT_WINDOW allow`. It can be skipped with "Omitir", but then the app does not start by itself |
 
 If you deny a permission by mistake and it does not appear again, the app offers **"Abrir ajustes de la app"** to grant it by hand. The **"Ajustes"** button is available at all times.
 
