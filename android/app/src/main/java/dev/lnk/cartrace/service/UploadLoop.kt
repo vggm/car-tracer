@@ -16,6 +16,8 @@ class UploadLoop(
     private val onOutcome: (UploadOutcome) -> Unit,
     private val wait: suspend (Long) -> Unit = { delay(it) },
     private val idleMs: () -> Long = { IDLE_MS },
+    /** Called with the wait before a failure backoff pause and with null once it ends; never for idle pauses. */
+    private val onWaiting: (Long?) -> Unit = {},
 ) {
     private val resets = Channel<Unit>(Channel.CONFLATED)
 
@@ -44,7 +46,9 @@ class UploadLoop(
                 }
                 is UploadOutcome.Discarded, UploadOutcome.Idle -> pause(idleMs())
                 is UploadOutcome.Retry, UploadOutcome.Unauthorized, UploadOutcome.TooLarge -> {
-                    val r = pause(UploadPolicy.nextDelayMs(failures))
+                    val ms = UploadPolicy.nextDelayMs(failures)
+                    onWaiting(ms)
+                    val r = try { pause(ms) } finally { onWaiting(null) }
                     failures++
                     r
                 }

@@ -96,7 +96,7 @@ class SupervisorTest {
     fun errorsKeepOnlyLast20() {
         repeat(25) { Status.addError("e$it") }
         assertEquals(20, Status.errors.value.size)
-        assertEquals("e5", Status.errors.value.first())
-        assertEquals("e24", Status.errors.value.last())
+        assertTrue(Status.errors.value.first().endsWith(" · e5"))
+        assertTrue(Status.errors.value.last().endsWith(" · e24"))
     }
 }
