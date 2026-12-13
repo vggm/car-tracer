@@ -40,6 +40,7 @@ import dev.lnk.cartrace.obd.ElmLog
 import dev.lnk.cartrace.obd.LoggingElmTransport
 import dev.lnk.cartrace.obd.ObdSource
 import dev.lnk.cartrace.obd.ObdState
+import dev.lnk.cartrace.ui.StatusText
 import dev.lnk.cartrace.settings.SettingsSnapshot
 import dev.lnk.cartrace.sim.FakeElmTransport
 import dev.lnk.cartrace.sim.FakeGpsSource
@@ -421,7 +422,16 @@ class TelemetryService : Service() {
             )
             currentObd = obd
             coroutineScope {
-                launch { obd.state.collect { Status.setObd(it) } }
+                launch {
+                    var prev: ObdState? = null
+                    obd.state.collect {
+                        if (prev is ObdState.Connected && it is ObdState.Retrying) {
+                            Status.addError(StatusText.obdError(it.error).text)
+                        }
+                        prev = it
+                        Status.setObd(it)
+                    }
+                }
                 obd.run()
             }
         }

@@ -1,5 +1,7 @@
 package dev.lnk.cartrace.ui
 
+import android.os.SystemClock
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,26 +10,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import android.provider.Settings
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lnk.cartrace.obd.ObdState
+import dev.lnk.cartrace.service.Controls
 import dev.lnk.cartrace.service.Status
+import kotlinx.coroutines.delay
 
 @Composable
 fun StatusScreen() {
@@ -40,6 +49,8 @@ fun StatusScreen() {
     val bootCount by Status.bootCount.collectAsStateWithLifecycle()
     val errors by Status.errors.collectAsStateWithLifecycle()
     val obdLog by Status.obdLog.collectAsStateWithLifecycle()
+    val nextUploadAt by Status.nextUploadAtMs.collectAsStateWithLifecycle()
+    var showTech by remember { mutableStateOf(false) }
 
     val ctx = LocalContext.current
     var overlay by remember { mutableStateOf(Settings.canDrawOverlays(ctx)) }
@@ -54,47 +65,85 @@ fun StatusScreen() {
         Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Line("Servicio", if (running) "Activo" else "Detenido")
+        Line("Servicio", Described(if (running) "Activo" else "Detenido"))
+        // One-second tick: refreshes the OBD countdown and the GPS age while the screen is shown.
+        var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+        val retrying = obd as? ObdState.Retrying
+        val untilMs = retrying?.untilMs ?: 0L
+        LaunchedEffect(Unit) {
+            while (true) {
+                tick = System.currentTimeMillis()
+                delay(1000)
+            }
+        }
+        val obdWaiting = running && untilMs > 0
         Line(
             "OBD",
-            when (val s = obd) {
-                ObdState.Connecting -> "Conectando…"
-                is ObdState.Connected -> "Conectado (${s.protocol})"
-                is ObdState.Retrying -> "Reintentando: ${s.error} (en ${s.nextInMs / 1000} s)"
-            },
+            StatusText.obd(obd),
+            wait = if (obdWaiting && tick > 0) StatusText.retryIn(untilMs - SystemClock.elapsedRealtime()) else null,
+            buttonText = if (obdWaiting) "Reconectar" else null,
+            onButton = { Controls.reconnectObd() },
         )
+        Line("GPS", StatusText.gps(fix?.utcMs, fix?.accM?.toFloat(), tick))
+        val nextAt = nextUploadAt
         Line(
-            "Último GPS",
-            fix?.let { "${Formatters.time(it.utcMs)} · precisión ${"%.0f".format(it.accM)} m" } ?: "Sin fix",
+            "Envío al servidor",
+            upload?.let { (at, o) -> StatusText.upload(o, at) } ?: Described("Aún ninguna"),
+            wait = if (running && nextAt != null) StatusText.retryAt(nextAt) else null,
+            buttonText = if (running && nextAt != null) "Reintentar ahora" else null,
+            onButton = { Controls.retryUpload() },
         )
-        Line("En cola", queue.toString())
-        Line(
-            "Última subida",
-            upload?.let { (at, o) -> "${Formatters.time(at)} · ${Formatters.outcome(o)}" } ?: "Aún ninguna",
-        )
-        Line("Descartados (cola llena)", dropped.toString())
-        Line("Arranque nº", Formatters.bootCount(bootCount), warning = Formatters.isBootCountSuspicious(bootCount))
-        Line("Inicio automático", Formatters.autostart(overlay), warning = !overlay)
+        Line("En cola", Described(StatusText.records(queue)))
+        Line("Descartados (cola llena)", Described(dropped.toString()))
+        Line("Arranque nº", Described(Formatters.bootCount(bootCount), warning = Formatters.isBootCountSuspicious(bootCount)))
+        Line("Inicio automático", Described(Formatters.autostart(overlay), warning = !overlay))
         Text("Últimos errores", style = MaterialTheme.typography.titleMedium)
         if (errors.isEmpty()) Text("Ninguno") else errors.asReversed().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-        Text("Diagnóstico OBD", style = MaterialTheme.typography.titleMedium)
-        if (obdLog.isEmpty()) {
-            Text("Sin actividad todavía")
-        } else {
-            obdLog.forEach { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
+        Text(
+            if (showTech) "▾ Ocultar detalle técnico" else "▸ Ver detalle técnico",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.fillMaxWidth().clickable { showTech = !showTech },
+        )
+        if (showTech) {
+            Text("Diagnóstico OBD", style = MaterialTheme.typography.titleMedium)
+            if (obdLog.isEmpty()) {
+                Text("Sin actividad todavía")
+            } else {
+                obdLog.forEach { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
+            }
         }
     }
 }
 
 @Composable
-private fun Line(label: String, value: String, warning: Boolean = false) {
+private fun Line(
+    label: String,
+    value: Described,
+    wait: String? = null,
+    buttonText: String? = null,
+    onButton: () -> Unit = {},
+) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.titleMedium)
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (warning) MaterialTheme.colorScheme.error else Color.Unspecified,
-            fontWeight = if (warning) FontWeight.Bold else null,
-        )
+        Column(Modifier.weight(1f).padding(start = 16.dp), horizontalAlignment = Alignment.End) {
+            Text(
+                value.text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (value.warning) MaterialTheme.colorScheme.error else Color.Unspecified,
+                fontWeight = if (value.warning) FontWeight.Bold else null,
+                textAlign = TextAlign.End,
+            )
+            value.hint?.let { Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End) }
+            value.detail?.let {
+                Text(
+                    "detalle: $it",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                )
+            }
+            wait?.let { Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End) }
+            if (buttonText != null) OutlinedButton(onClick = onButton) { Text(buttonText) }
+        }
     }
 }
