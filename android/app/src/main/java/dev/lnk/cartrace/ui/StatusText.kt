@@ -91,9 +91,10 @@ object StatusText {
         )
     }
 
-    fun gps(fixUtcMs: Long?, accM: Float?, nowWallMs: Long): Described {
+    /** [ageMs] is measured on the elapsed-realtime clock, not against the GPS UTC time (the unit's wall clock can be wrong). */
+    fun gps(fixUtcMs: Long?, accM: Float?, ageMs: Long?): Described {
         if (fixUtcMs == null) return Described("Buscando señal GPS…")
-        val age = nowWallMs - fixUtcMs
+        val age = ageMs ?: 0L
         if (age > 120_000) return Described("Sin señal desde las ${hm(fixUtcMs)}", warning = true)
         val acc = accM?.let { " · precisión ${"%.0f".format(Locale.ROOT, it)} m" } ?: ""
         return Described("Con señal · hace ${maxOf(0L, age / 1000)} s$acc")

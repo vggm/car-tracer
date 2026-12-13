@@ -43,6 +43,7 @@ fun StatusScreen() {
     val running by Status.serviceRunning.collectAsStateWithLifecycle()
     val obd by Status.obd.collectAsStateWithLifecycle()
     val fix by Status.lastFix.collectAsStateWithLifecycle()
+    val fixElapsed by Status.lastFixElapsedMs.collectAsStateWithLifecycle()
     val queue by Status.queueSize.collectAsStateWithLifecycle()
     val upload by Status.lastUpload.collectAsStateWithLifecycle()
     val dropped by Status.dropped.collectAsStateWithLifecycle()
@@ -84,7 +85,11 @@ fun StatusScreen() {
             buttonText = if (obdWaiting) "Reconectar" else null,
             onButton = { Controls.reconnectObd() },
         )
-        Line("GPS", StatusText.gps(fix?.utcMs, fix?.accM?.toFloat(), tick))
+        Line("GPS", StatusText.gps(
+            fix?.utcMs,
+            fix?.accM?.toFloat(),
+            if (tick > 0) fixElapsed?.let { SystemClock.elapsedRealtime() - it } else null,
+        ))
         val nextAt = nextUploadAt
         Line(
             "Envío al servidor",

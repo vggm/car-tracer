@@ -113,18 +113,23 @@ class StatusTextTest {
         assertEquals("HTTP 422", StatusText.upload(UploadOutcome.Discarded(422), at).detail)
     }
 
-    @Test fun gpsSearching() = assertEquals(Described("Buscando señal GPS…"), StatusText.gps(null, null, at))
+    @Test fun gpsSearching() = assertEquals(Described("Buscando señal GPS…"), StatusText.gps(null, null, null))
     @Test fun gpsLost() = assertEquals(
         Described("Sin señal desde las ${hm(at)}", warning = true),
-        StatusText.gps(at, 5f, at + 120_001),
+        StatusText.gps(at, 5f, 120_001),
     )
     @Test fun gpsOk() = assertEquals(
         Described("Con señal · hace 7 s · precisión 4 m"),
-        StatusText.gps(at, 3.6f, at + 7_500),
+        StatusText.gps(at, 3.6f, 7_500),
     )
     @Test fun gpsNoAccuracy() = assertEquals(
         Described("Con señal · hace 0 s"),
-        StatusText.gps(at, null, at - 50),
+        StatusText.gps(at, null, null),
+    )
+
+    @Test fun gpsAtThresholdIsStillOk() = assertEquals(
+        Described("Con señal · hace 120 s"),
+        StatusText.gps(at, null, 120_000),
     )
 
     @Test fun records() {

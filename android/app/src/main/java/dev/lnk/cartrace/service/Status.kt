@@ -19,6 +19,7 @@ object Status {
     private val _serviceRunning = MutableStateFlow(false)
     private val _obd = MutableStateFlow<ObdState>(ObdState.Connecting)
     private val _lastFix = MutableStateFlow<GpsFix?>(null)
+    private val _lastFixElapsedMs = MutableStateFlow<Long?>(null)
     private val _queueSize = MutableStateFlow(0)
     private val _lastUpload = MutableStateFlow<Pair<Long, UploadOutcome>?>(null)
     private val _dropped = MutableStateFlow(0)
@@ -30,6 +31,7 @@ object Status {
     val serviceRunning: StateFlow<Boolean> = _serviceRunning.asStateFlow()
     val obd: StateFlow<ObdState> = _obd.asStateFlow()
     val lastFix: StateFlow<GpsFix?> = _lastFix.asStateFlow()
+    val lastFixElapsedMs: StateFlow<Long?> = _lastFixElapsedMs.asStateFlow()
     val queueSize: StateFlow<Int> = _queueSize.asStateFlow()
     val lastUpload: StateFlow<Pair<Long, UploadOutcome>?> = _lastUpload.asStateFlow()
     val dropped: StateFlow<Int> = _dropped.asStateFlow()
@@ -42,7 +44,10 @@ object Status {
 
     fun setServiceRunning(v: Boolean) { _serviceRunning.value = v }
     fun setObd(v: ObdState) { _obd.value = v }
-    fun setLastFix(v: GpsFix) { _lastFix.value = v }
+    fun setLastFix(v: GpsFix, elapsedMs: Long) {
+        _lastFixElapsedMs.value = elapsedMs
+        _lastFix.value = v
+    }
     fun setQueueSize(v: Int) { _queueSize.value = v }
     fun setLastUpload(atMs: Long, outcome: UploadOutcome) { _lastUpload.value = atMs to outcome }
     /** Stores the latest upload outcome and notes data loss (discarded batch, rejected records) in the errors. */
@@ -65,6 +70,7 @@ object Status {
         _serviceRunning.value = false
         _obd.value = ObdState.Connecting
         _lastFix.value = null
+        _lastFixElapsedMs.value = null
         _queueSize.value = 0
         _lastUpload.value = null
         _dropped.value = 0

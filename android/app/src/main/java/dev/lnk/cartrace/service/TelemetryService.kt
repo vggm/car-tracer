@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import dev.lnk.cartrace.BuildConfig
@@ -465,7 +466,7 @@ class TelemetryService : Service() {
     private suspend fun handleFix(fix: GpsFix) {
         val stamp = graph.clocks.stamp()
         graph.offsetRecorder.onFix(stamp.bootCount, fix.utcMs, stamp.elapsedMs, fix.simulated)
-        Status.setLastFix(fix)
+        Status.setLastFix(fix, SystemClock.elapsedRealtime())
         noFix.onFix()
         lastAccM = fix.accM.takeIf { it < 9999.0 }
         motion.onFix(fix.speedMps)
