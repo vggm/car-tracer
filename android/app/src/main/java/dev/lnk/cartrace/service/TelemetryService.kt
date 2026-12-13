@@ -205,6 +205,14 @@ class TelemetryService : Service() {
                 .collect { restartSources(graph.settings.snapshot()) }
         }
         supervisor.launch("uploader") { loop.run() }
+        supervisor.launch("controls") {
+            Controls.commands.collect {
+                when (it) {
+                    Controls.Command.RECONNECT_OBD -> currentObd?.retryNow()
+                    Controls.Command.RETRY_UPLOAD -> uploadLoop?.resetBackoff()
+                }
+            }
+        }
         supervisor.launch("upload-config") {
             graph.settings.changes
                 .map { it.serverUrl to it.token }
@@ -305,6 +313,7 @@ class TelemetryService : Service() {
         return UploadLoop(
             uploadOnce = { uploader.uploadOnce() },
             remaining = { graph.queue.size() },
+            onWaiting = { d -> Status.setNextUploadAt(d?.let { System.currentTimeMillis() + it }) },
             idleMs = { if (motion.isMoving()) UploadLoop.MOVING_IDLE_MS else UploadLoop.IDLE_MS },
             onOutcome = { o: UploadOutcome ->
                 Status.recordUpload(System.currentTimeMillis(), o)

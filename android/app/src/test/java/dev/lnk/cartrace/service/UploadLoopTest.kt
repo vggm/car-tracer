@@ -4,6 +4,7 @@ import dev.lnk.cartrace.upload.UploadOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -83,6 +84,53 @@ class UploadLoopTest {
         assertEquals(2, calls)
         assertEquals(listOf(30_000L, 30_000L), waits)
         job.cancel()
+    }
+
+    @Test fun onWaitingReportsFailureWaitThenNull() = runTest {
+        val calls = mutableListOf<Long?>()
+        val loop = UploadLoop(
+            uploadOnce = { UploadOutcome.Retry("x") },
+            remaining = { 0 },
+            onOutcome = {},
+            wait = { kotlinx.coroutines.delay(it) },
+            onWaiting = { calls += it },
+        )
+        val job = backgroundScope.launch { loop.run() }
+        runCurrent()
+        assertEquals(listOf<Long?>(30_000L), calls)
+        advanceTimeBy(30_001)
+        assertEquals(listOf<Long?>(30_000L, null, 60_000L), calls)
+        job.cancel()
+    }
+
+    @Test fun onWaitingNullWhenResetCutsTheWait() = runTest {
+        val calls = mutableListOf<Long?>()
+        val loop = UploadLoop(
+            uploadOnce = { UploadOutcome.Retry("x") },
+            remaining = { 0 },
+            onOutcome = {},
+            wait = { awaitCancellation() },
+            onWaiting = { calls += it },
+        )
+        val job = backgroundScope.launch { loop.run() }
+        runCurrent()
+        loop.resetBackoff(); runCurrent()
+        assertEquals(listOf<Long?>(30_000L, null, 30_000L), calls)
+        job.cancel()
+    }
+
+    @Test fun onWaitingIsNotCalledForIdlePauses() {
+        val calls = mutableListOf<Long?>()
+        val it = listOf(UploadOutcome.Idle, UploadOutcome.Discarded(400)).iterator()
+        val loop = UploadLoop(
+            uploadOnce = { if (it.hasNext()) it.next() else throw CancellationException("end") },
+            remaining = { 0 },
+            onOutcome = {},
+            wait = {},
+            onWaiting = { calls += it },
+        )
+        runTest { try { loop.run() } catch (_: CancellationException) {} }
+        assertEquals(emptyList<Long?>(), calls)
     }
 
     @Test fun uploadExceptionIsRetryWithBackoff() {
