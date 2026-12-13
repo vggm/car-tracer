@@ -11,7 +11,9 @@ import dev.lnk.cartrace.core.Session
 import dev.lnk.cartrace.core.Stamp
 import dev.lnk.cartrace.core.stamp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import android.util.Log
@@ -24,7 +26,8 @@ import java.util.concurrent.ConcurrentHashMap
 sealed interface ObdState {
     data object Connecting : ObdState
     data class Connected(val protocol: String) : ObdState
-    data class Retrying(val error: String, val nextInMs: Long) : ObdState
+    /** [untilMs] is the absolute end of the wait on the [ObdSource] clock; 0 = no retry scheduled. */
+    data class Retrying(val error: String, val nextInMs: Long, val untilMs: Long = 0L) : ObdState
 }
 
 /**
@@ -51,6 +54,12 @@ class ObdSource(
 ) {
     private val _state = MutableStateFlow<ObdState>(ObdState.Connecting)
     val state: StateFlow<ObdState> = _state
+    private val retryNow = Channel<Unit>(Channel.CONFLATED)
+
+    /** Cuts the current backoff wait short so the next attempt starts now; no effect outside a wait. */
+    fun retryNow() {
+        retryNow.trySend(Unit)
+    }
 
     private val pendingScans = ConcurrentLinkedQueue<String>()
     /**
@@ -233,9 +242,10 @@ class ObdSource(
                 send(Events.OBD_LOST, error)
             }
             val wait = BACKOFF_MS[minOf(backoffIdx++, BACKOFF_MS.lastIndex)]
-            _state.value = ObdState.Retrying(error, wait)
+            retryNow.tryReceive() // a press while not waiting must not shorten this wait
+            _state.value = ObdState.Retrying(error, wait, nowMs() + wait)
             failPendingScans()
-            delay(wait)
+            withTimeoutOrNull(wait) { retryNow.receive() }
         }
     }
 

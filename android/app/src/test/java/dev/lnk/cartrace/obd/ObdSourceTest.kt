@@ -203,6 +203,52 @@ class ObdSourceTest {
     }
 
     @Test
+    fun retryingCarriesAbsoluteDeadline() = runTest {
+        val src = source { ScriptedTransport(mutableListOf(), openError = IOException("gone")) }
+        val job = launch { src.run() }
+        advanceTimeBy(100)
+        val st = src.state.value as ObdState.Retrying
+        assertEquals(5_000L, st.nextInMs)
+        assertEquals(5_000L, st.untilMs) // the failure happened at virtual time 0
+        job.cancel()
+    }
+
+    @Test
+    fun retryNowCutsTheBackoffWaitShort() = runTest {
+        var calls = 0
+        val src = source { calls++; ScriptedTransport(mutableListOf(), openError = IOException("gone")) }
+        val job = launch { src.run() }
+        advanceTimeBy(100)
+        assertEquals(1, calls)
+        src.retryNow()
+        advanceTimeBy(100)
+        assertEquals(2, calls) // well before the 5 s wait elapsed
+        assertEquals(10_000L, (src.state.value as ObdState.Retrying).nextInMs)
+        job.cancel()
+    }
+
+    @Test
+    fun retryNowWhileConnectedDoesNotShortenALaterWait() = runTest {
+        var calls = 0
+        val src = source {
+            when (calls++) {
+                0 -> ScriptedTransport(mutableListOf(), failAfter = 40)
+                else -> ScriptedTransport(mutableListOf(), openError = IOException("gone"))
+            }
+        }
+        val job = launch { src.run() }
+        advanceTimeBy(50)
+        assertTrue(src.state.value is ObdState.Connected)
+        src.retryNow()
+        advanceTimeBy(500)
+        assertEquals(5_000L, (src.state.value as ObdState.Retrying).nextInMs) // not cycled on to the next backoff step
+        val before = calls
+        advanceTimeBy(4_000)
+        assertEquals(before, calls) // still waiting out the 5 s backoff
+        job.cancel()
+    }
+
+    @Test
     fun ioErrorEmitsLostAndBacksOff() = runTest {
         var calls = 0
         val src = source {
