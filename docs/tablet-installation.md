@@ -6,7 +6,7 @@ The app's interface is in Spanish, so the labels quoted below are the ones you w
 
 ## 0. What you need
 
-- The signed APK: `telemetria-307-0.1.9.apk` (in the repo's `dist/` and in the Windows Downloads folder).
+- The signed APK: `telemetria-307-0.1.10.apk` (in the repo's `dist/` and in the Windows Downloads folder).
 - A USB stick.
 - The ingest token, which is in `~/server-apps/.env` on the server. Do not copy it by hand: in step 1 it travels in a file.
 - The server URL: `https://<server>.<tailnet>.ts.net/api/v1/ingest` (the full path, with `/api/v1/ingest`; yours is shown by `tailscale funnel status` on the server).
@@ -57,7 +57,7 @@ Before starting, open the car's bot in Telegram and send it `/start` once.
 
 | # | Test | It passes if… |
 | --- | --- | --- |
-| 1 | With the ignition on, open **Estado** | Service active; "Último envío" changes to **"Enviado · N/0/0"** in under a minute; the pending count goes down |
+| 1 | With the ignition on, open **Estado** | Service active; "Envío al servidor" shows **"Enviados N registros · HH:MM"** in under a minute; the pending count goes down |
 | 2 | Send `/donde` to the bot | It answers **"🚗 En marcha · …"** with a pin in the centre of Madrid (that is the simulated route) |
 | 3 | Note the **"Arranque nº"** in Estado. Turn the ignition off, wait 2 minutes and turn it back on **without touching the tablet** | A short black flash, then the previous screen, and the notification "Telemetría 307 activa" appears; `/donde` says "En marcha" again within a couple of minutes. **"Arranque nº" may stay the same**, because the unit sleeps instead of rebooting |
 | 4 | With the ignition off for more than 5 minutes, send `/donde` | It answers **"🅿️ Aparcado desde las HH:MM"** with the last position |
@@ -67,7 +67,7 @@ Before starting, open the car's bot in Telegram and send it `/start` once.
 ### What to note down and send me
 
 - The "Arranque nº" before and after test 3.
-- Whatever "Último envío" and "Errores" say on the Estado screen if something fails (a photo will do).
+- Whatever "Envío al servidor" and "Últimos errores" say on the Estado screen if something fails (a photo will do).
 - If the app **does not start by itself** in test 3, tell me which message or notification you see and we will investigate with `adb logcat`.
 
 ### About the "Arranque nº"
@@ -84,10 +84,12 @@ The app identifies each boot with `Settings.Global.BOOT_COUNT`:
 | Symptom in Estado | Likely cause | What to do |
 | --- | --- | --- |
 | "Token incorrecto" | Token pasted wrongly | Paste it again from the file |
-| "Reintentando: io: …" | No data connection or server down | Check mobile data; it resends by itself when the connection returns |
-| "Reintentando: http 404" | URL without `/api/v1/ingest` | Fix the URL |
+| "Sin conexión a internet" / "No se puede conectar con el servidor" | No data connection or server down | Check mobile data; it resends by itself when the connection returns |
+| "Respuesta inesperada del servidor" (detail: http 404) | URL without `/api/v1/ingest` | Fix the URL |
 | The service does not start when the ignition is turned on | Firmware that kills apps, or the overlay permission is missing | Check the "Display over other apps" permission (step 3) and the `autostart.*` and `app.exit` entries in the diagnostics report from `tools/diag_report.py` |
 | "Arranque nº" does not change | Expected when the unit sleeps instead of rebooting (see the previous section) | Only let me know if the unit really rebooted (e.g. battery disconnected) and the number did not go up |
+
+The OBD **"Reconectar"** button and the upload **"Reintentar ahora"** button skip the wait and try again immediately.
 
 ## 7. After the test
 

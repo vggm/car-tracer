@@ -1,0 +1,104 @@
+package dev.lnk.cartrace.ui
+
+import dev.lnk.cartrace.obd.ObdState
+import dev.lnk.cartrace.upload.UploadOutcome
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** One status line: main [text], optional second line [hint], optional grey technical [detail]. */
+data class Described(
+    val text: String,
+    val hint: String? = null,
+    val detail: String? = null,
+    val warning: Boolean = false,
+)
+
+object StatusText {
+    private const val PLUGGED_HINT = "¿Está enchufado y con el contacto puesto?"
+    private val HTTP_5XX = Regex("^http (5\\d\\d)$")
+
+    private fun hm(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+
+    fun obd(state: ObdState): Described = when (state) {
+        ObdState.Connecting -> Described("Conectando con el adaptador…")
+        is ObdState.Connected -> Described("Conectado · leyendo datos del coche", detail = "protocolo ${state.protocol}")
+        is ObdState.Retrying -> obdError(state.error)
+    }
+
+    fun obdError(raw: String): Described {
+        val r = raw.lowercase()
+        fun has(vararg k: String) = k.any { r.contains(it) }
+        fun d(text: String, hint: String? = null) = Described(text, hint, raw, warning = true)
+        return when {
+            has("adapter not configured") ->
+                Described("Falta elegir el adaptador OBD en Ajustes", warning = true)
+            has("bluetooth disabled") -> d("El Bluetooth está apagado")
+            has("bluetooth permission denied") -> d("Falta el permiso de Bluetooth")
+            has("timeout after") -> d("El adaptador no contesta")
+            has("read failed", "socket", "not open") -> d("No responde el adaptador OBD", PLUGGED_HINT)
+            has("stream closed", "poll ended") -> d("Se perdió la conexión con el adaptador")
+            has("unable to connect") -> d("El adaptador no consigue hablar con el coche", "¿Está el contacto puesto?")
+            has("bus init error") -> d("Falló el arranque de la comunicación con el coche")
+            has("no supported pids") -> d("El coche no devuelve datos")
+            else -> d("Error de conexión con el adaptador")
+        }
+    }
+
+    fun retryIn(remainingMs: Long): String {
+        val s = maxOf(0L, (remainingMs + 999) / 1000)
+        return "Nuevo intento en $s s"
+    }
+
+    fun retryAt(atWallMs: Long): String = "Nuevo intento a las ${hm(atWallMs)}"
+
+    fun upload(outcome: UploadOutcome, atWallMs: Long): Described = when (outcome) {
+        is UploadOutcome.Sent -> {
+            val n = outcome.accepted
+            val sb = StringBuilder(if (n == 1) "Enviado 1 registro" else "Enviados $n registros")
+            sb.append(" · ").append(hm(atWallMs))
+            if (outcome.duplicates > 0) {
+                sb.append(" · ").append(if (outcome.duplicates == 1) "1 repetido" else "${outcome.duplicates} repetidos")
+            }
+            if (outcome.rejected > 0) {
+                sb.append(" · ").append(if (outcome.rejected == 1) "1 rechazado" else "${outcome.rejected} rechazados")
+            }
+            Described(sb.toString(), detail = if (outcome.rejected > 0) outcome.firstError else null, warning = outcome.rejected > 0)
+        }
+        UploadOutcome.Idle -> Described("Nada pendiente · ${hm(atWallMs)}")
+        is UploadOutcome.Retry -> {
+            val r = outcome.reason
+            val text = when {
+                r.startsWith("io: UnknownHostException") -> "Sin conexión a internet"
+                r.startsWith("io: SocketTimeoutException") -> "El servidor no responde"
+                r.startsWith("io:") -> "No se puede conectar con el servidor"
+                HTTP_5XX.matches(r) -> "El servidor tiene un problema (error ${HTTP_5XX.find(r)!!.groupValues[1]})"
+                r.startsWith("http ") || r == "unexpected response" -> "Respuesta inesperada del servidor"
+                r == "not configured" -> "Falta configurar el servidor en Ajustes"
+                r == "invalid server url" -> "La dirección del servidor no es válida"
+                r == "invalid token" -> "Token incorrecto: revísalo en Ajustes"
+                else -> "No se puede conectar con el servidor"
+            }
+            Described(text, detail = r, warning = true)
+        }
+        UploadOutcome.Unauthorized ->
+            Described("Token incorrecto: revísalo en Ajustes", detail = "http 401", warning = true)
+        UploadOutcome.TooLarge -> Described("Lote demasiado grande", detail = "http 413", warning = true)
+        is UploadOutcome.Discarded -> Described(
+            "El servidor descartó un lote",
+            detail = "HTTP ${outcome.status}" + (outcome.reason?.let { ": $it" } ?: ""),
+            warning = true,
+        )
+    }
+
+    /** [ageMs] is measured on the elapsed-realtime clock, not against the GPS UTC time (the unit's wall clock can be wrong). */
+    fun gps(fixUtcMs: Long?, accM: Float?, ageMs: Long?): Described {
+        if (fixUtcMs == null) return Described("Buscando señal GPS…")
+        val age = ageMs ?: 0L
+        if (age > 120_000) return Described("Sin señal desde las ${hm(fixUtcMs)}", warning = true)
+        val acc = accM?.let { " · precisión ${"%.0f".format(Locale.ROOT, it)} m" } ?: ""
+        return Described("Con señal · hace ${maxOf(0L, age / 1000)} s$acc")
+    }
+
+    fun records(n: Int): String = if (n == 1) "1 registro" else "$n registros"
+}

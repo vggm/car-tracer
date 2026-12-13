@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import dev.lnk.cartrace.BuildConfig
@@ -40,6 +41,7 @@ import dev.lnk.cartrace.obd.ElmLog
 import dev.lnk.cartrace.obd.LoggingElmTransport
 import dev.lnk.cartrace.obd.ObdSource
 import dev.lnk.cartrace.obd.ObdState
+import dev.lnk.cartrace.ui.StatusText
 import dev.lnk.cartrace.settings.SettingsSnapshot
 import dev.lnk.cartrace.sim.FakeElmTransport
 import dev.lnk.cartrace.sim.FakeGpsSource
@@ -205,6 +207,14 @@ class TelemetryService : Service() {
                 .collect { restartSources(graph.settings.snapshot()) }
         }
         supervisor.launch("uploader") { loop.run() }
+        supervisor.launch("controls") {
+            Controls.commands.collect {
+                when (it) {
+                    Controls.Command.RECONNECT_OBD -> currentObd?.retryNow()
+                    Controls.Command.RETRY_UPLOAD -> uploadLoop?.resetBackoff()
+                }
+            }
+        }
         supervisor.launch("upload-config") {
             graph.settings.changes
                 .map { it.serverUrl to it.token }
@@ -305,6 +315,7 @@ class TelemetryService : Service() {
         return UploadLoop(
             uploadOnce = { uploader.uploadOnce() },
             remaining = { graph.queue.size() },
+            onWaiting = { d -> Status.setNextUploadAt(d?.let { System.currentTimeMillis() + it }) },
             idleMs = { if (motion.isMoving()) UploadLoop.MOVING_IDLE_MS else UploadLoop.IDLE_MS },
             onOutcome = { o: UploadOutcome ->
                 Status.recordUpload(System.currentTimeMillis(), o)
@@ -412,7 +423,16 @@ class TelemetryService : Service() {
             )
             currentObd = obd
             coroutineScope {
-                launch { obd.state.collect { Status.setObd(it) } }
+                launch {
+                    var prev: ObdState? = null
+                    obd.state.collect {
+                        if (prev is ObdState.Connected && it is ObdState.Retrying) {
+                            Status.addError(StatusText.obdError(it.error).text)
+                        }
+                        prev = it
+                        Status.setObd(it)
+                    }
+                }
                 obd.run()
             }
         }
@@ -446,7 +466,7 @@ class TelemetryService : Service() {
     private suspend fun handleFix(fix: GpsFix) {
         val stamp = graph.clocks.stamp()
         graph.offsetRecorder.onFix(stamp.bootCount, fix.utcMs, stamp.elapsedMs, fix.simulated)
-        Status.setLastFix(fix)
+        Status.setLastFix(fix, SystemClock.elapsedRealtime())
         noFix.onFix()
         lastAccM = fix.accM.takeIf { it < 9999.0 }
         motion.onFix(fix.speedMps)
