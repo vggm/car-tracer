@@ -1,22 +1,46 @@
 package dev.lnk.cartrace.service
 
 import android.app.ApplicationExitInfo
+import android.bluetooth.BluetoothAdapter
 
 enum class ArmAction { ARM, NO_OVERLAY }
 
-enum class AnchorAction { STAY, WAKE, NONE }
+enum class WakeReason { SCREEN_ON, RESTORED, BT_ON, TIMEOUT }
+
+sealed class AnchorDecision {
+    object Stay : AnchorDecision()
+    object None : AnchorDecision()
+    data class Wake(val reason: WakeReason) : AnchorDecision()
+}
 
 /** Pure decision logic for autostart; the Android glue lives elsewhere. */
 object Autostart {
     const val SCREEN_OFF_WINDOW_MS = 600_000L
+    const val ANCHOR_TIMEOUT_MS = 180_000L
 
     fun onScreenOff(overlayGranted: Boolean): ArmAction =
         if (overlayGranted) ArmAction.ARM else ArmAction.NO_OVERLAY
 
-    fun onAnchorVisible(interactive: Boolean, alreadyWoke: Boolean): AnchorAction = when {
-        alreadyWoke -> AnchorAction.NONE
-        interactive -> AnchorAction.WAKE
-        else -> AnchorAction.STAY
+    fun onBluetoothOff(overlayGranted: Boolean): ArmAction = onScreenOff(overlayGranted)
+
+    fun isBluetoothOff(state: Int): Boolean =
+        state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF
+
+    fun onAnchorCheck(
+        interactive: Boolean,
+        alreadyWoke: Boolean,
+        sawSleep: Boolean,
+        serviceRunning: Boolean,
+        btOn: Boolean,
+        ageMs: Long,
+    ): AnchorDecision = when {
+        alreadyWoke -> AnchorDecision.None
+        !interactive -> AnchorDecision.Stay
+        sawSleep -> AnchorDecision.Wake(WakeReason.SCREEN_ON)
+        !serviceRunning -> AnchorDecision.Wake(WakeReason.RESTORED)
+        btOn -> AnchorDecision.Wake(WakeReason.BT_ON)
+        ageMs >= ANCHOR_TIMEOUT_MS -> AnchorDecision.Wake(WakeReason.TIMEOUT)
+        else -> AnchorDecision.Stay
     }
 
     fun isNewExit(exitMs: Long, lastReportedMs: Long?): Boolean =
@@ -52,14 +76,14 @@ object Autostart {
         exitMs: Long,
         lastScreenOffMs: Long?,
         nowMs: Long,
+        lastBtOffMs: Long? = null,
     ): String {
         val desc = if (description.isNullOrBlank()) "-" else description
         val base = "reason=$reason desc=$desc exit_age_s=${(nowMs - exitMs) / 1000}"
         val sinceOff = lastScreenOffMs?.let { exitMs - it }
-        return if (sinceOff != null && sinceOff in 0..SCREEN_OFF_WINDOW_MS) {
-            "$base after_screen_off_s=${sinceOff / 1000}"
-        } else {
-            base
-        }
+        val sinceBtOff = lastBtOffMs?.let { exitMs - it }
+        val screen = if (sinceOff != null && sinceOff in 0..SCREEN_OFF_WINDOW_MS) " after_screen_off_s=${sinceOff / 1000}" else ""
+        val bt = if (sinceBtOff != null && sinceBtOff in 0..SCREEN_OFF_WINDOW_MS) " after_bt_off_s=${sinceBtOff / 1000}" else ""
+        return base + screen + bt
     }
 }

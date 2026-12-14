@@ -6,7 +6,7 @@ The app's interface is in Spanish, so the labels quoted below are the ones you w
 
 ## 0. What you need
 
-- The signed APK: `telemetria-307-0.1.10.apk` (in the repo's `dist/` and in the Windows Downloads folder).
+- The signed APK: `telemetria-307-0.1.11.apk` (in the repo's `dist/` and in the Windows Downloads folder).
 - A USB stick.
 - The ingest token, which is in `~/server-apps/.env` on the server. Do not copy it by hand: in step 1 it travels in a file.
 - The server URL: `https://<server>.<tailnet>.ts.net/api/v1/ingest` (the full path, with `/api/v1/ingest`; yours is shown by `tailscale funnel status` on the server).
@@ -59,7 +59,7 @@ Before starting, open the car's bot in Telegram and send it `/start` once.
 | --- | --- | --- |
 | 1 | With the ignition on, open **Estado** | Service active; "Envío al servidor" shows **"Enviados N registros · HH:MM"** in under a minute; the pending count goes down |
 | 2 | Send `/donde` to the bot | It answers **"🚗 En marcha · …"** with a pin in the centre of Madrid (that is the simulated route) |
-| 3 | Note the **"Arranque nº"** in Estado. Turn the ignition off, wait 2 minutes and turn it back on **without touching the tablet** | A short black flash, then the previous screen, and the notification "Telemetría 307 activa" appears; `/donde` says "En marcha" again within a couple of minutes. **"Arranque nº" may stay the same**, because the unit sleeps instead of rebooting |
+| 3 | Note the **"Arranque nº"** in Estado. Turn the ignition off, wait 2 minutes and turn it back on **without touching the tablet** | The screen may go black for a few seconds after turning the ignition off, before the unit sleeps. After turning it back on, a short black flash, then the previous screen, and the notification "Telemetría 307 activa" appears; `/donde` says "En marcha" again within a couple of minutes. **"Arranque nº" may stay the same**, because the unit sleeps instead of rebooting |
 | 4 | With the ignition off for more than 5 minutes, send `/donde` | It answers **"🅿️ Aparcado desde las HH:MM"** with the last position |
 | 5 | If the tablet suspends instead of powering down (it comes back instantly with whatever you had open), leave the ignition off for more than 1 minute and come back | The data keeps arriving (I check it on the server: a new session with the `resumed` event must appear) |
 | 6 | Use navigation, music and a call as usual | Nothing gets slower or cuts out |
