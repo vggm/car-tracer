@@ -124,4 +124,19 @@ class AutostartTest {
             Autostart.exitText("SIGNALED", null, exitMs = 1_000_000, lastScreenOffMs = null, lastBtOffMs = 1_000_000 - 600_001, nowMs = 1_000_000),
         )
     }
+
+    @Test fun listenerDecision() {
+        assertEquals(ListenerDecision.ALREADY_RUNNING, Autostart.onListenerConnected(true, true))
+        assertEquals(ListenerDecision.ALREADY_RUNNING, Autostart.onListenerConnected(true, false))
+        assertEquals(ListenerDecision.START, Autostart.onListenerConnected(false, true))
+        assertEquals(ListenerDecision.MISSING_PERMISSIONS, Autostart.onListenerConnected(false, false))
+    }
+
+    @Test fun listenerTextIncludesBtOffAge() {
+        assertEquals("started", Autostart.listenerText(ListenerDecision.START, 100_000, null))
+        assertEquals("running after_bt_off_s=50", Autostart.listenerText(ListenerDecision.ALREADY_RUNNING, 100_000, 50_000))
+        assertEquals("missing_permissions after_bt_off_s=0", Autostart.listenerText(ListenerDecision.MISSING_PERMISSIONS, 100_000, 100_000))
+        assertEquals("started", Autostart.listenerText(ListenerDecision.START, 100_000, 200_000))
+        assertEquals("started after_bt_off_s=86400", Autostart.listenerText(ListenerDecision.START, 86_500_000, 100_000))
+    }
 }
