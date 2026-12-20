@@ -1,5 +1,7 @@
 package dev.lnk.cartrace.ui
 
+import android.app.NotificationManager
+import android.content.ComponentName
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lnk.cartrace.obd.ObdState
 import dev.lnk.cartrace.service.Controls
 import dev.lnk.cartrace.service.Status
+import dev.lnk.cartrace.service.WakeListener
 import kotlinx.coroutines.delay
 
 @Composable
@@ -55,9 +58,17 @@ fun StatusScreen() {
 
     val ctx = LocalContext.current
     var overlay by remember { mutableStateOf(Settings.canDrawOverlays(ctx)) }
+    val listenerComponent = remember { ComponentName(ctx, WakeListener::class.java) }
+    val notificationManager = remember { ctx.getSystemService(NotificationManager::class.java) }
+    var listener by remember { mutableStateOf(notificationManager.isNotificationListenerAccessGranted(listenerComponent)) }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) overlay = Settings.canDrawOverlays(ctx) }
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) {
+                overlay = Settings.canDrawOverlays(ctx)
+                listener = notificationManager.isNotificationListenerAccessGranted(listenerComponent)
+            }
+        }
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
@@ -101,7 +112,7 @@ fun StatusScreen() {
         Line("En cola", Described(StatusText.records(queue)))
         Line("Descartados (cola llena)", Described(dropped.toString()))
         Line("Arranque nº", Described(Formatters.bootCount(bootCount), warning = Formatters.isBootCountSuspicious(bootCount)))
-        Line("Inicio automático", Described(Formatters.autostart(overlay), warning = !overlay))
+        Line("Inicio automático", Described(Formatters.autostart(overlay, listener), warning = !overlay || !listener))
         Text("Últimos errores", style = MaterialTheme.typography.titleMedium)
         if (errors.isEmpty()) Text("Ninguno") else errors.asReversed().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         Text(

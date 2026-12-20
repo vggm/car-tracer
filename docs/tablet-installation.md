@@ -6,7 +6,7 @@ The app's interface is in Spanish, so the labels quoted below are the ones you w
 
 ## 0. What you need
 
-- The signed APK: `telemetria-307-0.1.11.apk` (in the repo's `dist/` and in the Windows Downloads folder).
+- The signed APK: `telemetria-307-0.1.12.apk` (in the repo's `dist/`).
 - A USB stick.
 - The ingest token, which is in `~/server-apps/.env` on the server. Do not copy it by hand: in step 1 it travels in a file.
 - The server URL: `https://<server>.<tailnet>.ts.net/api/v1/ingest` (the full path, with `/api/v1/ingest`; yours is shown by `tailscale funnel status` on the server).
@@ -40,6 +40,7 @@ The app guides you step by step. Grant them in this order:
 | Notifications | Allow (it can be skipped, but it helps to see the status) |
 | Battery | Allow the app not to be optimised. If the Junsun does not offer the screen, tap "Omitir" |
 | Display over other apps | Tap "Abrir ajustes" and allow **Mostrar sobre otras apps** for Telemetría 307 in the screen that opens. If the Junsun has no such screen, run `adb shell appops set dev.lnk.cartrace SYSTEM_ALERT_WINDOW allow`. It can be skipped with "Omitir", but then the app does not start by itself |
+| Notification access | Tap "Abrir ajustes" and allow **Acceso a notificaciones** for Telemetría 307. The app does not read or store notifications: Android reconnects this access after the unit closes the app, and that is what starts it again. If the Junsun has no such screen, run `adb shell cmd notification allow_listener dev.lnk.cartrace/dev.lnk.cartrace.service.WakeListener`. It can be skipped with "Omitir", but then the app does not start by itself. When updating from 0.1.11, the app asks for this step the next time it is opened |
 
 If you deny a permission by mistake and it does not appear again, the app offers **"Abrir ajustes de la app"** to grant it by hand. The **"Ajustes"** button is available at all times.
 
@@ -86,7 +87,7 @@ The app identifies each boot with `Settings.Global.BOOT_COUNT`:
 | "Token incorrecto" | Token pasted wrongly | Paste it again from the file |
 | "Sin conexión a internet" / "No se puede conectar con el servidor" | No data connection or server down | Check mobile data; it resends by itself when the connection returns |
 | "Respuesta inesperada del servidor" (detail: http 404) | URL without `/api/v1/ingest` | Fix the URL |
-| The service does not start when the ignition is turned on | Firmware that kills apps, or the overlay permission is missing | Check the "Display over other apps" permission (step 3) and the `autostart.*` and `app.exit` entries in the diagnostics report from `tools/diag_report.py` |
+| The service does not start when the ignition is turned on | Firmware that kills apps, or the overlay permission or notification access is missing | Check "Inicio automático" in Estado, the "Display over other apps" and "Notification access" steps (step 3), and the `autostart.*` and `app.exit` entries in the diagnostics report from `tools/diag_report.py` |
 | "Arranque nº" does not change | Expected when the unit sleeps instead of rebooting (see the previous section) | Only let me know if the unit really rebooted (e.g. battery disconnected) and the number did not go up |
 
 The OBD **"Reconectar"** button and the upload **"Reintentar ahora"** button skip the wait and try again immediately.

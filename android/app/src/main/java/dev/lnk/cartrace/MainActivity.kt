@@ -1,7 +1,9 @@
 package dev.lnk.cartrace
 
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -38,6 +40,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import dev.lnk.cartrace.service.AppGraph
+import dev.lnk.cartrace.service.WakeListener
 import dev.lnk.cartrace.service.TelemetryService
 import dev.lnk.cartrace.ui.OnboardingScreen
 import dev.lnk.cartrace.ui.OnboardingStep
@@ -102,7 +105,9 @@ private fun App() {
     }
     val current = remember(tick) {
         val exempt = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
-        Permissions.nextStep(granted, exempt, Settings.canDrawOverlays(ctx), skipped)
+        val listener = ctx.getSystemService(NotificationManager::class.java)
+            .isNotificationListenerAccessGranted(ComponentName(ctx, WakeListener::class.java))
+        Permissions.nextStep(granted, exempt, Settings.canDrawOverlays(ctx), listener, skipped)
     }
 
     // Re-evaluate when returning from system settings screens.
@@ -153,6 +158,15 @@ private fun App() {
                         ctx,
                         Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")),
                         Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+                        appDetails(ctx),
+                    )
+                    current == OnboardingStep.LISTENER -> openWithFallbacks(
+                        ctx,
+                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+                            Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                            ComponentName(ctx, WakeListener::class.java).flattenToString(),
+                        ),
+                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
                         appDetails(ctx),
                     )
                 }

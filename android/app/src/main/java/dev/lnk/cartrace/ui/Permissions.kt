@@ -8,7 +8,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class OnboardingStep { FINE_LOCATION, BACKGROUND_LOCATION, BLUETOOTH_CONNECT, POST_NOTIFICATIONS, BATTERY, OVERLAY }
+enum class OnboardingStep { FINE_LOCATION, BACKGROUND_LOCATION, BLUETOOTH_CONNECT, POST_NOTIFICATIONS, BATTERY, OVERLAY, LISTENER }
 
 object Permissions {
     const val FINE_LOCATION = Manifest.permission.ACCESS_FINE_LOCATION
@@ -21,6 +21,7 @@ object Permissions {
         granted: Set<String>,
         batteryExempt: Boolean,
         overlayGranted: Boolean,
+        listenerGranted: Boolean,
         skipped: Set<OnboardingStep> = emptySet(),
     ): OnboardingStep? = when {
         FINE_LOCATION !in granted -> OnboardingStep.FINE_LOCATION
@@ -29,11 +30,12 @@ object Permissions {
         POST_NOTIFICATIONS !in granted && OnboardingStep.POST_NOTIFICATIONS !in skipped -> OnboardingStep.POST_NOTIFICATIONS
         !batteryExempt && OnboardingStep.BATTERY !in skipped -> OnboardingStep.BATTERY
         !overlayGranted && OnboardingStep.OVERLAY !in skipped -> OnboardingStep.OVERLAY
+        !listenerGranted && OnboardingStep.LISTENER !in skipped -> OnboardingStep.LISTENER
         else -> null
     }
 
     /** Steps the user may skip (optional for the service to run). */
-    val SKIPPABLE = setOf(OnboardingStep.POST_NOTIFICATIONS, OnboardingStep.BATTERY, OnboardingStep.OVERLAY)
+    val SKIPPABLE = setOf(OnboardingStep.POST_NOTIFICATIONS, OnboardingStep.BATTERY, OnboardingStep.OVERLAY, OnboardingStep.LISTENER)
 
     /** Runtime permission requested by a step, or null for non-permission steps. */
     fun permissionFor(step: OnboardingStep): String? = when (step) {
@@ -75,8 +77,12 @@ object Formatters {
         else -> n.toString()
     }
 
-    fun autostart(overlayGranted: Boolean): String =
-        if (overlayGranted) "Listo" else "Falta permiso «Mostrar sobre otras apps»"
+    fun autostart(overlayGranted: Boolean, listenerGranted: Boolean): String = when {
+        overlayGranted && listenerGranted -> "Listo"
+        listenerGranted -> "Falta permiso «Mostrar sobre otras apps»"
+        overlayGranted -> "Falta «Acceso a notificaciones»"
+        else -> "Faltan «Mostrar sobre otras apps» y «Acceso a notificaciones»"
+    }
 
     fun isBootCountSuspicious(n: Int?): Boolean = n != null && n <= 0
 

@@ -14,28 +14,28 @@ class PermissionsTest {
     )
 
     @Test fun orderIsFineThenBackground() {
-        assertEquals(OnboardingStep.FINE_LOCATION, Permissions.nextStep(emptySet(), false, false))
+        assertEquals(OnboardingStep.FINE_LOCATION, Permissions.nextStep(emptySet(), false, false, true))
         assertEquals(
             OnboardingStep.BACKGROUND_LOCATION,
-            Permissions.nextStep(setOf(Permissions.FINE_LOCATION), false, false),
+            Permissions.nextStep(setOf(Permissions.FINE_LOCATION), false, false, true),
         )
         assertEquals(
             OnboardingStep.BLUETOOTH_CONNECT,
-            Permissions.nextStep(setOf(Permissions.FINE_LOCATION, Permissions.BACKGROUND_LOCATION), false, false),
+            Permissions.nextStep(setOf(Permissions.FINE_LOCATION, Permissions.BACKGROUND_LOCATION), false, false, true),
         )
     }
 
     @Test fun skipsGranted() {
-        assertEquals(OnboardingStep.BATTERY, Permissions.nextStep(all, false, true))
-        assertEquals(OnboardingStep.OVERLAY, Permissions.nextStep(all, true, false))
+        assertEquals(OnboardingStep.BATTERY, Permissions.nextStep(all, false, true, true))
+        assertEquals(OnboardingStep.OVERLAY, Permissions.nextStep(all, true, false, true))
         assertEquals(
             OnboardingStep.POST_NOTIFICATIONS,
-            Permissions.nextStep(all - Permissions.POST_NOTIFICATIONS, true, true),
+            Permissions.nextStep(all - Permissions.POST_NOTIFICATIONS, true, true, true),
         )
     }
 
     @Test fun doneWhenAllGranted() {
-        assertNull(Permissions.nextStep(all, true, true))
+        assertNull(Permissions.nextStep(all, true, true, true))
     }
 
     @Test fun outcomeTexts() {
@@ -69,32 +69,45 @@ class PermissionsTest {
 
     @Test fun skippedOptionalStepsAreSkipped() {
         val base = all - Permissions.POST_NOTIFICATIONS
-        assertEquals(OnboardingStep.POST_NOTIFICATIONS, Permissions.nextStep(base, false, false))
+        assertEquals(OnboardingStep.POST_NOTIFICATIONS, Permissions.nextStep(base, false, false, true))
         assertEquals(
             OnboardingStep.BATTERY,
-            Permissions.nextStep(base, false, false, setOf(OnboardingStep.POST_NOTIFICATIONS)),
+            Permissions.nextStep(base, false, false, true, setOf(OnboardingStep.POST_NOTIFICATIONS)),
         )
         assertEquals(
             OnboardingStep.OVERLAY,
-            Permissions.nextStep(base, false, false, setOf(OnboardingStep.POST_NOTIFICATIONS, OnboardingStep.BATTERY)),
+            Permissions.nextStep(base, false, false, true, setOf(OnboardingStep.POST_NOTIFICATIONS, OnboardingStep.BATTERY)),
         )
-        assertNull(Permissions.nextStep(base, false, false, Permissions.SKIPPABLE))
+        assertNull(Permissions.nextStep(base, false, false, true, Permissions.SKIPPABLE))
     }
 
     @Test fun overlayStepComesLastAndIsSkippable() {
-        assertEquals(OnboardingStep.OVERLAY, Permissions.nextStep(all, batteryExempt = true, overlayGranted = false))
-        assertNull(Permissions.nextStep(all, batteryExempt = true, overlayGranted = true))
-        assertNull(Permissions.nextStep(all, true, false, setOf(OnboardingStep.OVERLAY)))
-        assertEquals(OnboardingStep.BATTERY, Permissions.nextStep(all, batteryExempt = false, overlayGranted = false))
+        assertEquals(OnboardingStep.OVERLAY, Permissions.nextStep(all, batteryExempt = true, overlayGranted = false, listenerGranted = true))
+        assertNull(Permissions.nextStep(all, batteryExempt = true, overlayGranted = true, listenerGranted = true))
+        assertNull(Permissions.nextStep(all, true, false, true, setOf(OnboardingStep.OVERLAY)))
+        assertEquals(OnboardingStep.BATTERY, Permissions.nextStep(all, batteryExempt = false, overlayGranted = false, listenerGranted = true))
     }
 
     @Test fun autostartStatusTexts() {
-        assertEquals("Listo", Formatters.autostart(true))
-        assertEquals("Falta permiso «Mostrar sobre otras apps»", Formatters.autostart(false))
+        assertEquals("Listo", Formatters.autostart(true, true))
+        assertEquals("Falta permiso «Mostrar sobre otras apps»", Formatters.autostart(false, true))
+        assertEquals("Falta «Acceso a notificaciones»", Formatters.autostart(true, false))
+        assertEquals(
+            "Faltan «Mostrar sobre otras apps» y «Acceso a notificaciones»",
+            Formatters.autostart(false, false),
+        )
+    }
+
+    @Test fun listenerStepComesAfterOverlayAndIsSkippable() {
+        assertEquals(OnboardingStep.LISTENER, Permissions.nextStep(all, true, true, false))
+        assertEquals(OnboardingStep.OVERLAY, Permissions.nextStep(all, true, false, false))
+        assertNull(Permissions.nextStep(all, true, true, false, setOf(OnboardingStep.LISTENER)))
+        assertNull(Permissions.nextStep(all, true, true, true))
+        assertTrue(OnboardingStep.LISTENER in Permissions.SKIPPABLE)
     }
 
     @Test fun requiredStepsCannotBeSkipped() {
-        assertEquals(OnboardingStep.FINE_LOCATION, Permissions.nextStep(emptySet(), false, false, OnboardingStep.entries.toSet()))
+        assertEquals(OnboardingStep.FINE_LOCATION, Permissions.nextStep(emptySet(), false, false, true, OnboardingStep.entries.toSet()))
     }
 
     @Test fun serviceStartRequirements() {

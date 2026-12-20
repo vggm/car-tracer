@@ -138,7 +138,7 @@ class TelemetryService : Service() {
         }
     }
 
-    private val autostartPrefs by lazy { getSharedPreferences("autostart", Context.MODE_PRIVATE) }
+    private val autostartPrefs by lazy { getSharedPreferences(Autostart.PREFS, Context.MODE_PRIVATE) }
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -150,7 +150,7 @@ class TelemetryService : Service() {
     private val bluetoothReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!Autostart.isBluetoothOff(intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR))) return
-            autostartPrefs.edit().putLong(KEY_LAST_BT_OFF, System.currentTimeMillis()).apply()
+            autostartPrefs.edit().putLong(Autostart.KEY_LAST_BT_OFF, System.currentTimeMillis()).apply()
             armAnchor("bt", Autostart.onBluetoothOff(Settings.canDrawOverlays(this@TelemetryService)))
         }
     }
@@ -178,7 +178,7 @@ class TelemetryService : Service() {
         val last = if (autostartPrefs.contains(KEY_LAST_EXIT_REPORTED)) autostartPrefs.getLong(KEY_LAST_EXIT_REPORTED, 0) else null
         if (Autostart.isNewExit(info.timestamp, last)) {
             val off = if (autostartPrefs.contains(KEY_LAST_SCREEN_OFF)) autostartPrefs.getLong(KEY_LAST_SCREEN_OFF, 0) else null
-            val btOff = if (autostartPrefs.contains(KEY_LAST_BT_OFF)) autostartPrefs.getLong(KEY_LAST_BT_OFF, 0) else null
+            val btOff = if (autostartPrefs.contains(Autostart.KEY_LAST_BT_OFF)) autostartPrefs.getLong(Autostart.KEY_LAST_BT_OFF, 0) else null
             diag.report(
                 "app.exit",
                 Autostart.exitText(Autostart.reasonName(info.reason), info.description, info.timestamp, off, System.currentTimeMillis(), btOff),
@@ -534,7 +534,6 @@ class TelemetryService : Service() {
         val SCAN_RESULT_EVENTS = setOf(Events.DTC_SCAN, Events.DTC_SCAN_FAILED, Events.DTC_CLEAR, Events.DTC_CLEAR_FAILED)
         const val TAG = "CarTrace"
         const val KEY_LAST_SCREEN_OFF = "last_screen_off_ms"
-        const val KEY_LAST_BT_OFF = "last_bt_off_ms"
         const val KEY_LAST_EXIT_REPORTED = "last_exit_reported_ms"
         const val CHANNEL_ID = "telemetry"
         const val NOTIFICATION_ID = 307

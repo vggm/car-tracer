@@ -51,6 +51,11 @@ fun OnboardingScreen(
             "Para que Telemetría 307 arranque sola al poner el contacto, activa «Mostrar sobre otras apps» para ella en la pantalla que se abrirá.",
             "Abrir ajustes",
         )
+        OnboardingStep.LISTENER -> Triple(
+            "Acceso a notificaciones",
+            "Para que Telemetría 307 vuelva a arrancar sola al dar el contacto, activa el acceso a notificaciones. La app no lee ni guarda tus notificaciones.",
+            "Abrir ajustes",
+        )
     }
     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Configuración inicial", style = MaterialTheme.typography.headlineSmall)
