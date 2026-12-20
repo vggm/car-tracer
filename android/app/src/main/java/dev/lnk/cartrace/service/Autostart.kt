@@ -5,6 +5,8 @@ import android.bluetooth.BluetoothAdapter
 
 enum class ArmAction { ARM, NO_OVERLAY }
 
+enum class ListenerDecision { ALREADY_RUNNING, START, MISSING_PERMISSIONS }
+
 enum class WakeReason { SCREEN_ON, RESTORED, BT_ON, TIMEOUT }
 
 sealed class AnchorDecision {
@@ -17,6 +19,24 @@ sealed class AnchorDecision {
 object Autostart {
     const val SCREEN_OFF_WINDOW_MS = 600_000L
     const val ANCHOR_TIMEOUT_MS = 180_000L
+    const val PREFS = "autostart"
+    const val KEY_LAST_BT_OFF = "last_bt_off_ms"
+
+    fun onListenerConnected(serviceRunning: Boolean, canStart: Boolean): ListenerDecision = when {
+        serviceRunning -> ListenerDecision.ALREADY_RUNNING
+        canStart -> ListenerDecision.START
+        else -> ListenerDecision.MISSING_PERMISSIONS
+    }
+
+    fun listenerText(decision: ListenerDecision, nowMs: Long, lastBtOffMs: Long?): String {
+        val base = when (decision) {
+            ListenerDecision.START -> "started"
+            ListenerDecision.ALREADY_RUNNING -> "running"
+            ListenerDecision.MISSING_PERMISSIONS -> "missing_permissions"
+        }
+        val bt = if (lastBtOffMs != null && nowMs >= lastBtOffMs) " after_bt_off_s=${(nowMs - lastBtOffMs) / 1000}" else ""
+        return base + bt
+    }
 
     fun onScreenOff(overlayGranted: Boolean): ArmAction =
         if (overlayGranted) ArmAction.ARM else ArmAction.NO_OVERLAY
