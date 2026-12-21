@@ -1,7 +1,11 @@
 package dev.lnk.cartrace.ui
 
 import dev.lnk.cartrace.obd.ObdState
+import dev.lnk.cartrace.service.LiveObd
+import dev.lnk.cartrace.ui.theme.Tone
 import dev.lnk.cartrace.upload.UploadOutcome
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -101,4 +105,64 @@ object StatusText {
     }
 
     fun records(n: Int): String = if (n == 1) "1 registro" else "$n registros"
+
+    /** Title = text before the first " · ", subtitle = the rest. */
+    fun title(d: Described): String = d.text.substringBefore(" · ")
+    fun subtitle(d: Described): String? = if (" · " in d.text) d.text.substringAfter(" · ") else null
+
+    fun gpsTone(fixUtcMs: Long?, ageMs: Long?): Tone = when {
+        fixUtcMs == null -> Tone.IDLE
+        (ageMs ?: 0L) > 120_000 -> Tone.BAD
+        else -> Tone.OK
+    }
+
+    fun obdTone(state: ObdState): Tone = when (state) {
+        ObdState.Connecting -> Tone.IDLE
+        is ObdState.Connected -> Tone.OK
+        is ObdState.Retrying -> Tone.WARN
+    }
+
+    fun uploadTone(outcome: UploadOutcome?): Tone = when (outcome) {
+        null -> Tone.IDLE
+        UploadOutcome.Unauthorized -> Tone.BAD
+        else -> if (upload(outcome, 0).warning) Tone.WARN else Tone.OK
+    }
+
+    /** OK only when running and the three parts are fine; a part still connecting counts as a warning. */
+    fun overall(running: Boolean, gps: Tone, obd: Tone, upload: Tone): Tone = when {
+        !running -> Tone.BAD
+        gps == Tone.OK && obd == Tone.OK && upload == Tone.OK -> Tone.OK
+        else -> Tone.WARN
+    }
+
+    fun overallLabel(t: Tone): String = when (t) {
+        Tone.OK -> "Registrando"
+        Tone.WARN -> "Con avisos"
+        else -> "Detenido"
+    }
+
+    fun uploadSubtitle(base: String?, queue: Int): String? {
+        if (queue <= 0) return base
+        val q = if (queue == 1) "1 pendiente" else "$queue pendientes"
+        return if (base == null) q else "$base · $q"
+    }
+
+    fun lowerFirst(s: String): String = s.replaceFirstChar { it.lowercase() }
+
+    // Live metrics
+    private const val FRESH_MS = 15_000L
+    private val es = Locale("es", "ES")
+
+    /** OBD value only while connected and read less than 15 s ago. */
+    fun obdValue(live: LiveObd?, connected: Boolean, nowElapsedMs: Long, key: String): Double? =
+        if (connected && live != null && nowElapsedMs - live.elapsedMs < FRESH_MS) live.values[key] else null
+
+    fun speedKmh(obdKmh: Double?, gpsMps: Double?): Double? = obdKmh ?: gpsMps?.times(3.6)
+
+    fun integer(v: Double?): String = number(v, "#")
+    fun grouped(v: Double?): String = number(v, "#,##0")
+    fun decimal(v: Double?): String = number(v, "0.0")
+
+    private fun number(v: Double?, pattern: String): String =
+        if (v == null) "—" else DecimalFormat(pattern, DecimalFormatSymbols(es)).format(v)
 }
