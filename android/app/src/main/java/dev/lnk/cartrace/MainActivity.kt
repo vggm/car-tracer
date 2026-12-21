@@ -224,7 +224,7 @@ private fun Tabs() {
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
-                        painterResource(R.drawable.ic_nav_status), null,
+                        painterResource(R.drawable.ic_notification), null,
                         Modifier.size(26.dp), colorFilter = ColorFilter.tint(Palette.OnAccent),
                     )
                 }
