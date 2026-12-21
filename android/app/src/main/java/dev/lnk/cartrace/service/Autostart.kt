@@ -30,7 +30,7 @@ object Autostart {
 
     fun listenerText(decision: ListenerDecision, nowMs: Long, lastBtOffMs: Long?): String {
         val base = when (decision) {
-            ListenerDecision.START -> "started"
+            ListenerDecision.START -> "eligible"
             ListenerDecision.ALREADY_RUNNING -> "running"
             ListenerDecision.MISSING_PERMISSIONS -> "missing_permissions"
         }
@@ -63,8 +63,9 @@ object Autostart {
         else -> AnchorDecision.Stay
     }
 
-    fun isNewExit(exitMs: Long, lastReportedMs: Long?): Boolean =
-        lastReportedMs == null || exitMs != lastReportedMs
+    /** Android returns newest first. Stop at the previous cursor, even after a clock correction. */
+    fun <T> unreportedExits(newestFirst: List<T>, lastReportedMs: Long?, timestamp: (T) -> Long): List<T> =
+        newestFirst.takeWhile { timestamp(it) != lastReportedMs }.asReversed()
 
     fun reasonName(reason: Int): String = when (reason) {
         ApplicationExitInfo.REASON_UNKNOWN -> "UNKNOWN"
@@ -105,5 +106,24 @@ object Autostart {
         val screen = if (sinceOff != null && sinceOff in 0..SCREEN_OFF_WINDOW_MS) " after_screen_off_s=${sinceOff / 1000}" else ""
         val bt = if (sinceBtOff != null && sinceBtOff in 0..SCREEN_OFF_WINDOW_MS) " after_bt_off_s=${sinceBtOff / 1000}" else ""
         return base + screen + bt
+    }
+}
+
+/** One listener connection. A lit display alone can still be the Junsun shutting down. */
+class ListenerGate(private val connectedAtMs: Long) {
+    private var sawScreenOff = false
+
+    fun check(nowMs: Long, btOn: Boolean, interactive: Boolean, screenOn: Boolean = false): WakeReason? {
+        if (!interactive) sawScreenOff = true
+        return when {
+            btOn -> WakeReason.BT_ON
+            screenOn || (interactive && sawScreenOff) -> WakeReason.SCREEN_ON
+            nowMs - connectedAtMs >= FALLBACK_MS -> WakeReason.TIMEOUT
+            else -> null
+        }
+    }
+
+    private companion object {
+        const val FALLBACK_MS = 30_000L
     }
 }

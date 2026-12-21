@@ -129,7 +129,7 @@ private fun App() {
     // The activity is visible here, so a location FGS may start (Android 14), but only with the required permissions.
     val canStart = Permissions.canStartService(granted, settings.simulated)
     LaunchedEffect(canStart) {
-        if (canStart) ctx.startForegroundService(Intent(ctx, TelemetryService::class.java))
+        if (canStart) ctx.startForegroundService(Intent(ctx, TelemetryService::class.java).setAction("activity"))
     }
 
     when {

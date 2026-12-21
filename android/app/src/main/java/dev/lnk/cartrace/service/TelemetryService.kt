@@ -10,7 +10,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.SystemClock
 import android.provider.Settings
@@ -22,6 +21,7 @@ import dev.lnk.cartrace.contract.Command
 import dev.lnk.cartrace.contract.Events
 import dev.lnk.cartrace.contract.GpsRecord
 import dev.lnk.cartrace.contract.HealthRecord
+import dev.lnk.cartrace.contract.ObdRecord
 import dev.lnk.cartrace.diag.Diagnostics
 import dev.lnk.cartrace.diag.HealthProbe
 import dev.lnk.cartrace.diag.PrefsPendingDiagStore
@@ -69,14 +69,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 class TelemetryService : Service() {
     private var scope: CoroutineScope? = null
     private lateinit var graph: AppGraph
     private lateinit var supervisor: Supervisor
-    private val session = AtomicReference(Session())
-    private val sleepDetector by lazy { SleepDetector(graph.clocks, 60_000) }
+    @Volatile private lateinit var capture: StartupProgress
+    private lateinit var sleepDetector: SleepDetector
+    private var childrenStarted = false
     private var gps: GpsSource? = null
     private var obdJob: Job? = null
     @Volatile private var currentObd: ObdSource? = null
@@ -100,10 +100,12 @@ class TelemetryService : Service() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph.get(this)
+        sleepDetector = SleepDetector(graph.clocks)
+        capture = StartupProgress(graph.clocks.elapsedMs())
         Status.reset()
         val bootCount = graph.clocks.bootCount()
         Status.setBootCount(bootCount)
-        Log.i(TAG, "BOOT_COUNT=$bootCount (must increase between ignition cycles)")
+        Log.i(TAG, "BOOT_COUNT=$bootCount")
         pendingDiag = PrefsPendingDiagStore(this)
         // Monotonic clock: wall time can jump when the tablet resyncs.
         diag = Diagnostics(nowMs = { graph.clocks.elapsedMs() }, emit = { _, text -> emitDiag(text) })
@@ -128,13 +130,18 @@ class TelemetryService : Service() {
         Status.setServiceRunning(true)
         registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         registerReceiver(bluetoothReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), Context.RECEIVER_NOT_EXPORTED)
+    }
 
-        s.launch {
+    private fun startCapture(trigger: String) {
+        Status.setSessionStart(trigger, System.currentTimeMillis())
+        scope?.launch {
             // session_start goes in before any source can take a seq number
-            safely("session_start") { emitEvent(session.get(), Events.SESSION_START, null) }
+            safely("session_start") { emitEvent(capture.session, Events.SESSION_START, null) }
+            diag.reportNow("autostart.foreground", "trigger=$trigger version=${BuildConfig.VERSION_NAME}")
             safely("flush pending diag") { diag.flushPending(pendingDiag) }
-            safely("exit info") { reportLastExit() }
+            safely("exit info") { reportRecentExits() }
             startChildren()
+            scheduleStartupCheck(capture)
         }
     }
 
@@ -149,7 +156,12 @@ class TelemetryService : Service() {
 
     private val bluetoothReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (!Autostart.isBluetoothOff(intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR))) return
+            val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+            if (state == BluetoothAdapter.STATE_ON) {
+                if (Status.obd.value is ObdState.Retrying) currentObd?.retryNow()
+                return
+            }
+            if (!Autostart.isBluetoothOff(state)) return
             autostartPrefs.edit().putLong(Autostart.KEY_LAST_BT_OFF, System.currentTimeMillis()).apply()
             armAnchor("bt", Autostart.onBluetoothOff(Settings.canDrawOverlays(this@TelemetryService)))
         }
@@ -171,26 +183,26 @@ class TelemetryService : Service() {
         }
     }
 
-    /** Reports why the previous process died, once per exit. */
-    private suspend fun reportLastExit() {
+    /** A second firmware stop may have occurred before the first one was reported. */
+    private suspend fun reportRecentExits() {
         val am = getSystemService(ActivityManager::class.java)
-        val info = am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() ?: return
+        val exits = am.getHistoricalProcessExitReasons(packageName, 0, 10)
         val last = if (autostartPrefs.contains(KEY_LAST_EXIT_REPORTED)) autostartPrefs.getLong(KEY_LAST_EXIT_REPORTED, 0) else null
-        if (Autostart.isNewExit(info.timestamp, last)) {
+        for (info in Autostart.unreportedExits(exits, last) { it.timestamp }) {
             val off = if (autostartPrefs.contains(KEY_LAST_SCREEN_OFF)) autostartPrefs.getLong(KEY_LAST_SCREEN_OFF, 0) else null
             val btOff = if (autostartPrefs.contains(Autostart.KEY_LAST_BT_OFF)) autostartPrefs.getLong(Autostart.KEY_LAST_BT_OFF, 0) else null
-            diag.report(
-                "app.exit",
-                Autostart.exitText(Autostart.reasonName(info.reason), info.description, info.timestamp, off, System.currentTimeMillis(), btOff),
+            val detail = Autostart.exitText(
+                Autostart.reasonName(info.reason), info.description, info.timestamp, off, System.currentTimeMillis(), btOff,
             )
+            diag.reportNow("app.exit", "at_ms=${info.timestamp} $detail")
+            autostartPrefs.edit().putLong(KEY_LAST_EXIT_REPORTED, info.timestamp).apply()
         }
-        autostartPrefs.edit().putLong(KEY_LAST_EXIT_REPORTED, info.timestamp).apply()
     }
 
     /** Emits a diag event; never throws into callers (failures are logged and the diag dropped). */
     private suspend fun emitDiag(text: String) {
         try {
-            emitEvent(session.get(), Events.DIAG, text)
+            emitEvent(capture.session, Events.DIAG, text)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -263,6 +275,8 @@ class TelemetryService : Service() {
         }
         supervisor.launch("status") {
             while (true) {
+                // A listener can bind after the service has already entered the foreground.
+                safely("flush pending diag") { diag.flushPending(pendingDiag) }
                 Status.setQueueSize(graph.queue.size())
                 Status.setDropped(graph.queue.droppedCount.value)
                 notify(Status.queueSize.value)
@@ -294,7 +308,10 @@ class TelemetryService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (started && startId > 1) {
+        if (started && !childrenStarted) {
+            childrenStarted = true
+            startCapture(intent?.action ?: "system")
+        } else if (started) {
             scope?.launch { safely("flush pending diag") { diag.flushPending(pendingDiag) } }
         }
         return START_STICKY
@@ -326,6 +343,10 @@ class TelemetryService : Service() {
             },
             currentBoot = { graph.clocks.bootCount() },
             onCommands = ::handleCommands,
+            onAcknowledged = { ids ->
+                val run = capture
+                if (run.session.id in ids) mark(run.session.id, Milestone.UPLOAD)
+            },
         )
         return UploadLoop(
             uploadOnce = { uploader.uploadOnce() },
@@ -357,7 +378,7 @@ class TelemetryService : Service() {
             obdState = if (currentObd == null) 0 else obdStateCode(Status.obd.value),
             serviceUptimeS = (now - serviceStartMs) / 1000,
         )
-        val sess = session.get()
+        val sess = capture.session
         graph.queue.add(
             HealthRecord(UUID.randomUUID().toString(), sess.id, sess.nextSeq(), 0, healthValues(inputs)),
             graph.clocks.stamp(),
@@ -388,13 +409,18 @@ class TelemetryService : Service() {
     /** No ObdSource (simulated mode without OBD, adapter not configured): answer the request as a failure. */
     private suspend fun failDtcRequest(id: String, failedEvent: String) {
         if (!handledScans.add(id)) return
-        emitEvent(session.get(), failedEvent, "$id obd_not_connected")
+        emitEvent(capture.session, failedEvent, "$id obd_not_connected")
         uploadLoop?.resetBackoff() // the bot is waiting: do not sit out the upload interval
     }
 
     private val handledScans: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private suspend fun restartSources(snap: SettingsSnapshot) {
+        restartGps(snap)
+        restartObd(snap)
+    }
+
+    private fun restartGps(snap: SettingsSnapshot) {
         val s = scope ?: return
         synchronized(gpsLock) {
             if (!s.isActive) return
@@ -403,7 +429,6 @@ class TelemetryService : Service() {
             gps = source
             source.start { fix -> s.launch { safely("gps fix") { handleFix(fix) } } }
         }
-        restartObd(snap)
     }
 
     private suspend fun restartObd(snap: SettingsSnapshot = graph.settings.snapshot()) = obdMutex.withLock {
@@ -427,9 +452,12 @@ class TelemetryService : Service() {
                 clocks = graph.clocks,
                 emit = { record, stamp ->
                     graph.queue.add(record, stamp)
+                    if (record is ObdRecord && record.values.keys.any { it != "voltage_v" }) {
+                        mark(record.session_id, Milestone.OBD)
+                    }
                     if (record is EventRecord && record.event in SCAN_RESULT_EVENTS) uploadLoop?.resetBackoff()
                 },
-                sessionProvider = { session.get() },
+                sessionProvider = { capture.session },
                 protocolStore = graph.protocolStore,
                 adapterAddress = snap.adapterAddress,
                 protocolPreference = snap.obdProtocol,
@@ -459,11 +487,48 @@ class TelemetryService : Service() {
             emitEvent(fresh, Events.SESSION_START, null)
             emitEvent(fresh, Events.RESUMED, null)
         }
-        session.set(fresh)
+        capture = StartupProgress(graph.clocks.elapsedMs(), fresh)
+        Status.setSessionStart("resume", System.currentTimeMillis())
+        scheduleStartupCheck(capture)
         noFix.onResume() // the monotonic clock advanced during sleep: not a GPS outage
         safely("health") { emitHealth() }
         uploadLoop?.resetBackoff() // first upload after deep sleep must not wait out an old backoff
+        if (!graph.settings.simulated) safely("gps resume") { restartGps(graph.settings.snapshot()) }
         restartObd()
+    }
+
+    private fun mark(sessionId: String, kind: Milestone) {
+        val run = capture
+        val now = graph.clocks.elapsedMs()
+        if (!run.mark(sessionId, kind, now)) return
+        scope?.launch {
+            safely("startup milestone") {
+                val detail = "autostart.first_${kind.name.lowercase()} elapsed_ms=${now - run.startedMs}"
+                emitEvent(run.session, Events.DIAG, detail)
+            }
+        }
+    }
+
+    /** One check per start or resume. No periodic restarts while GPS is unavailable in a garage. */
+    private fun scheduleStartupCheck(run: StartupProgress) {
+        scope?.launch {
+            delay(90_000L)
+            if (capture !== run) return@launch
+            val missing = run.missing(graph.clocks.elapsedMs())
+            val snap = graph.settings.snapshot()
+            val summary = missing.joinToString(",").ifEmpty { "none" }
+            safely("startup health") {
+                emitEvent(run.session, Events.DIAG, "autostart.check missing=$summary")
+            }
+            if (Milestone.UPLOAD in missing && Status.lastUpload.value?.second !is UploadOutcome.Unauthorized) {
+                uploadLoop?.resetBackoff()
+            }
+            if (Milestone.GPS in missing && !snap.simulated) safely("gps retry") { restartGps(snap) }
+            if (Milestone.OBD in missing && currentObd != null && !snap.simulated) {
+                if (Status.obd.value is ObdState.Retrying) currentObd?.retryNow()
+                else safely("obd retry") { restartObd(snap) }
+            }
+        }
     }
 
     /** Runs [block]; failures (queue/disk) are logged and recorded instead of crashing the process. */
@@ -485,7 +550,7 @@ class TelemetryService : Service() {
         noFix.onFix()
         lastAccM = fix.accM.takeIf { it < 9999.0 }
         motion.onFix(fix.speedMps)
-        val sess = session.get()
+        val sess = capture.session
         graph.queue.add(
             GpsRecord(
                 id = UUID.randomUUID().toString(),
@@ -501,6 +566,7 @@ class TelemetryService : Service() {
             ),
             stamp,
         )
+        if (fix.accM <= 50.0 && (fix.lat != 0.0 || fix.lon != 0.0)) mark(sess.id, Milestone.GPS)
     }
 
     private suspend fun emitEvent(sess: Session, event: String, detail: String?) {

@@ -68,11 +68,35 @@ class AutostartTest {
         assertEquals(ArmAction.NO_OVERLAY, Autostart.onBluetoothOff(false))
     }
 
-    @Test fun newExitWhenDifferentFromReported() {
-        assertTrue(Autostart.isNewExit(1_000, null))
-        assertTrue(Autostart.isNewExit(2_000, 1_000))
-        assertFalse(Autostart.isNewExit(1_000, 1_000))
-        assertTrue(Autostart.isNewExit(500, 1_000))
+    @Test fun multipleExitsAreReportedOldestFirstUntilThePreviousCursor() {
+        val history = listOf(300L, 200L, 100L)
+        assertEquals(listOf(200L, 300L), Autostart.unreportedExits(history, 100L) { it })
+        assertTrue(Autostart.unreportedExits(history, 300L) { it }.isEmpty())
+        assertEquals(history.reversed(), Autostart.unreportedExits(history, null) { it })
+        assertEquals(listOf(50L), Autostart.unreportedExits(listOf(50L, 100L), 100L) { it })
+    }
+
+    @Test fun listenerWaitsDuringShutdownEvenWithLitScreen() {
+        val gate = ListenerGate(1000)
+        assertEquals(null, gate.check(1000, btOn = false, interactive = true))
+        assertEquals(null, gate.check(30_999, btOn = false, interactive = true))
+        assertEquals(WakeReason.TIMEOUT, gate.check(31_000, btOn = false, interactive = true))
+    }
+
+    @Test fun bluetoothStartsCaptureWithDarkScreen() {
+        val gate = ListenerGate(0)
+        assertEquals(WakeReason.BT_ON, gate.check(0, btOn = true, interactive = false))
+    }
+
+    @Test fun listenerDetectsScreenTransitionOrExplicitWake() {
+        val gate = ListenerGate(0)
+        assertEquals(null, gate.check(0, false, false))
+        assertEquals(WakeReason.SCREEN_ON, gate.check(2000, false, true))
+        assertEquals(WakeReason.SCREEN_ON, ListenerGate(0).check(300, false, true, screenOn = true))
+    }
+
+    @Test fun elapsedTimeIncludesOvernightSuspension() {
+        assertEquals(WakeReason.TIMEOUT, ListenerGate(0).check(28_800_000, false, true))
     }
 
     @Test fun reasonNames() {
@@ -133,10 +157,10 @@ class AutostartTest {
     }
 
     @Test fun listenerTextIncludesBtOffAge() {
-        assertEquals("started", Autostart.listenerText(ListenerDecision.START, 100_000, null))
+        assertEquals("eligible", Autostart.listenerText(ListenerDecision.START, 100_000, null))
         assertEquals("running after_bt_off_s=50", Autostart.listenerText(ListenerDecision.ALREADY_RUNNING, 100_000, 50_000))
         assertEquals("missing_permissions after_bt_off_s=0", Autostart.listenerText(ListenerDecision.MISSING_PERMISSIONS, 100_000, 100_000))
-        assertEquals("started", Autostart.listenerText(ListenerDecision.START, 100_000, 200_000))
-        assertEquals("started after_bt_off_s=86400", Autostart.listenerText(ListenerDecision.START, 86_500_000, 100_000))
+        assertEquals("eligible", Autostart.listenerText(ListenerDecision.START, 100_000, 200_000))
+        assertEquals("eligible after_bt_off_s=86400", Autostart.listenerText(ListenerDecision.START, 86_500_000, 100_000))
     }
 }

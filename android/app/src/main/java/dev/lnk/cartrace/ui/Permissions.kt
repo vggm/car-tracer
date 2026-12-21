@@ -78,10 +78,22 @@ object Formatters {
     }
 
     fun autostart(overlayGranted: Boolean, listenerGranted: Boolean): String = when {
-        overlayGranted && listenerGranted -> "Listo"
+        overlayGranted && listenerGranted -> "Permisos concedidos"
         listenerGranted -> "Falta permiso «Mostrar sobre otras apps»"
         overlayGranted -> "Falta «Acceso a notificaciones»"
         else -> "Faltan «Mostrar sobre otras apps» y «Acceso a notificaciones»"
+    }
+
+    fun sessionOrigin(trigger: String): String = when {
+        trigger == "activity" -> "Pantalla principal"
+        trigger == "resume" -> "Tras la suspensión"
+        trigger == "boot_or_update" -> "Arranque o actualización"
+        trigger.startsWith("anchor.") -> "Pantalla de reactivación"
+        trigger == "listener.bt_on" -> "Automático por Bluetooth"
+        trigger == "listener.screen_on" -> "Automático al encender la pantalla"
+        trigger == "listener.timeout" -> "Automático tras la espera"
+        trigger == "listener.simulated" -> "Automático en simulación"
+        else -> "Sistema"
     }
 
     fun isBootCountSuspicious(n: Int?): Boolean = n != null && n <= 0

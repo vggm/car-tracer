@@ -93,8 +93,8 @@ class WakeAnchorActivity : Activity() {
         ).filter { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }.toSet()
         if (Permissions.canStartService(granted, AppGraph.get(this).settings.simulated)) {
             try {
-                startForegroundService(Intent(this, TelemetryService::class.java))
-                diag.add("autostart.woke", "started reason=$reason")
+                startForegroundService(Intent(this, TelemetryService::class.java).setAction("anchor.$reason"))
+                diag.add("autostart.woke", "requested reason=$reason")
             } catch (e: Exception) {
                 diag.add("autostart.start_failed", "${e.javaClass.simpleName}: ${e.message ?: ""}".trim())
             }

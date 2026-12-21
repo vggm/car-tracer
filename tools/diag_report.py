@@ -206,10 +206,29 @@ def _t(ms):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(ms / 1000)) + "Z"
 
 
+def startup_timeline(rows):
+    """Retain repeated exits and distinguish occurrence time from the later flush."""
+    timeline = []
+    for r in _events(rows, "diag", "session_start", "resumed", "obd_connected"):
+        name = r["data"]["event"]
+        text = _detail(r).strip() if name == "diag" else name
+        if name == "diag" and not text.startswith(("autostart.", "app.exit ", "service.foreground_failed ", "boot.not_started ")):
+            continue
+        stamp = re.match(r"^\S+ at_ms=(\d{13}) ", text)
+        at = int(stamp[1]) if stamp else r["ts"]
+        timeline.append((at, r["ts"], r["session"], text))
+    return sorted(timeline, key=lambda item: item[0])
+
+
 def render(rows, traces_n, out):
     def p(s=""):
         print(s, file=out)
 
+    p("== Arranques (UTC, últimas 80 entradas) ==")
+    for at, saved, sid, detail in startup_timeline(rows)[-80:]:
+        later = f" [registrado {_t(saved)}]" if at != saved else ""
+        p(f"{_t(at)} {str(sid or '?')[:8]} {detail}{later}")
+    p()
     p("== Variantes ==")
     vs = variant_stats(rows)
     if not vs:
@@ -276,7 +295,7 @@ def load_rows(db, hours, now_ms=None):
     try:
         cur = conn.execute(
             "SELECT ts, type, data, session_id FROM records WHERE ts >= ? AND type IN "
-            "('event','health') ORDER BY ts", (since,))
+            "('event','health') ORDER BY ts, seq", (since,))
         return [{"ts": ts, "type": typ, "data": data, "session": sid}
                 for ts, typ, data, sid in cur]
     finally:

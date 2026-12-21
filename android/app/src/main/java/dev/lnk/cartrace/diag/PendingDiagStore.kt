@@ -69,10 +69,17 @@ class PrefsPendingDiagStore(context: Context) : PendingDiagStore {
         },
     )
 
-    override fun add(code: String, text: String) = delegate.add(code, text)
-    override fun drain(): List<Pair<String, String>> = delegate.drain()
+    // Receivers, listener and service each own a wrapper over the same preferences.
+    override fun add(code: String, text: String) = synchronized(lock) {
+        delegate.add(code, "at_ms=${System.currentTimeMillis()} $text")
+    }
+
+    override fun drain(): List<Pair<String, String>> = synchronized(lock) {
+        if (prefs.contains(KEY)) delegate.drain() else emptyList()
+    }
 
     private companion object {
+        val lock = Any()
         const val KEY = "items"
     }
 }

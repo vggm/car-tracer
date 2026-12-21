@@ -45,6 +45,10 @@
             android:name=".service.WakeListener"
             android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <!-- Only the connection lifecycle is needed, including on upgrade. -->
+            <meta-data android:name="android.service.notification.default_filter_types" android:value="" />
+            <meta-data android:name="android.service.notification.disabled_filter_types"
+                android:value="ongoing|conversations|silent|alerting" />
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>

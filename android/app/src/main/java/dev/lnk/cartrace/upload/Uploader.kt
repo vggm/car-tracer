@@ -26,6 +26,7 @@ class Uploader(
     private val offsets: suspend () -> Map<Int, Long>,
     private val currentBoot: () -> Int,
     private val onCommands: (List<Command>) -> Unit = {},
+    private val onAcknowledged: (Set<String>) -> Unit = {},
 ) {
     private val http: OkHttpClient = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
@@ -68,6 +69,13 @@ class Uploader(
                     val r = parse((outcome as HttpResult.Response).body)
                         ?: return UploadOutcome.Retry("unexpected response")
                     queue.remove(ready.rowIds.take(count))
+                    // A backlog can span boots. Only count the rows actually acknowledged in this request.
+                    val rejected = r.rejected.mapTo(hashSetOf()) { it.index }
+                    if (r.accepted + r.duplicates == count - rejected.size && rejected.all { it in 0 until count }) {
+                        val sessions = (0 until count).filterNot { it in rejected }
+                            .mapTo(mutableSetOf()) { ready.records[it].session_id }
+                        if (sessions.isNotEmpty()) runCatching { onAcknowledged(sessions) }
+                    }
                     val commands = r.commands.filter { it.id.isNotBlank() }
                     if (commands.isNotEmpty()) runCatching { onCommands(commands) }
                     return UploadOutcome.Sent(r.accepted, r.duplicates, r.rejected.size, r.rejected.firstOrNull()?.error?.take(200))

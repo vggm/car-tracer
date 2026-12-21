@@ -143,3 +143,17 @@ def test_sessions_summary_lists_attempts_in_order_with_probe_volts():
     text = buf.getvalue()
     assert "== Sesiones ==" in text
     assert "  1 V1 fail 5s v=11.9" in text and "  2 V2 fail 20s v=12.4" in text
+
+
+def test_startup_timeline_preserves_delayed_and_repeated_exits():
+    rows = [
+        ev("diag", "autostart.foreground trigger=listener.bt_on", NOW),
+        ev("diag", f"app.exit at_ms={NOW - 9000} reason=USER_REQUESTED", NOW + 1),
+        ev("diag", f"app.exit at_ms={NOW - 3000} reason=OTHER", NOW + 2),
+        ev("diag", "gps.no_fix some other diagnostic", NOW + 3),
+        ev("resumed", None, NOW + 5),
+    ]
+    assert [r[0] for r in dr.startup_timeline(rows)] == [NOW - 9000, NOW - 3000, NOW, NOW + 5]
+    buf = io.StringIO()
+    dr.render(rows, 0, buf)
+    assert buf.getvalue().count("[registrado ") == 2

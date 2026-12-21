@@ -14,6 +14,15 @@ class SleepDetectorTest {
         assertTrue(d.tick())
     }
 
+    @Test fun suspensionBeforeFirstPollIsDetectedExactlyOnce() {
+        val clk = FakeClocks(elapsed = 800_000, uptime = 200_000)
+        val d = SleepDetector(clk)
+        clk.elapsed += 28_805_000
+        clk.uptime += 5_000
+        assertTrue(d.tick())
+        assertFalse(d.tick())
+    }
+
     @Test fun noSleepOnNormalTick() {
         val clk = FakeClocks()
         val d = SleepDetector(clk)
