@@ -1,6 +1,7 @@
 package dev.lnk.cartrace.service
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.ActivityManager
@@ -15,7 +16,10 @@ import android.net.Network
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.ui.graphics.toArgb
 import dev.lnk.cartrace.BuildConfig
+import dev.lnk.cartrace.MainActivity
+import dev.lnk.cartrace.R
 import dev.lnk.cartrace.contract.EventRecord
 import dev.lnk.cartrace.contract.Command
 import dev.lnk.cartrace.contract.Events
@@ -43,6 +47,8 @@ import dev.lnk.cartrace.obd.LoggingElmTransport
 import dev.lnk.cartrace.obd.ObdSource
 import dev.lnk.cartrace.obd.ObdState
 import dev.lnk.cartrace.ui.StatusText
+import dev.lnk.cartrace.ui.theme.Palette
+import dev.lnk.cartrace.ui.theme.Tone
 import dev.lnk.cartrace.settings.SettingsSnapshot
 import dev.lnk.cartrace.sim.FakeElmTransport
 import dev.lnk.cartrace.sim.FakeGpsSource
@@ -458,6 +464,7 @@ class TelemetryService : Service() {
                 clocks = graph.clocks,
                 emit = { record, stamp ->
                     graph.queue.add(record, stamp)
+                    if (record is ObdRecord) Status.mergeLiveObd(record.values, SystemClock.elapsedRealtime())
                     if (record is ObdRecord && record.values.keys.any { it != "voltage_v" }) {
                         mark(record.session_id, Milestone.OBD)
                     }
@@ -588,12 +595,30 @@ class TelemetryService : Service() {
     }
 
     private fun buildNotification(pending: Int): Notification {
-        val unauthorized = Status.lastUpload.value?.second is UploadOutcome.Unauthorized
-        val text = if (unauthorized) "Token incorrecto (401)" else "Telemetría 307 activa · $pending pendientes"
+        val upload = Status.lastUpload.value?.second
+        val gps = StatusText.gpsTone(
+            Status.lastFix.value?.utcMs,
+            Status.lastFixElapsedMs.value?.let { SystemClock.elapsedRealtime() - it },
+        )
+        val obd = StatusText.obdTone(Status.obd.value)
+        val overall = StatusText.overall(Status.serviceRunning.value, gps, obd, StatusText.uploadTone(upload))
+        fun mark(t: Tone) = if (t == Tone.OK) "✓" else "✗"
+        val queued = when (pending) {
+            0 -> "nada pendiente"
+            1 -> "1 pendiente de enviar"
+            else -> "$pending pendientes de enviar"
+        }
+        val text = if (upload is UploadOutcome.Unauthorized) "Token incorrecto (401)"
+        else "GPS ${mark(gps)} · OBD ${mark(obd)} · $queued"
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("car-trace")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(Palette.Accent.toArgb())
+            .setContentTitle("Telemetría 307 · ${StatusText.overallLabel(overall)}")
             .setContentText(text)
+            .setContentIntent(open)
             .setOngoing(true)
             .build()
     }
