@@ -21,8 +21,8 @@ android {
         applicationId = "dev.lnk.cartrace"
         minSdk = 33
         targetSdk = 34
-        versionCode = 13
-        versionName = "0.1.12"
+        versionCode = 14
+        versionName = "0.1.13"
         buildConfigField("long", "BUILD_TIME_MS", "${System.currentTimeMillis()}L")
     }
 

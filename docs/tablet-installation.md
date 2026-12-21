@@ -4,9 +4,21 @@ A guide to installing Telemetría 307 on the car's head unit and validating it: 
 
 The app's interface is in Spanish, so the labels quoted below are the ones you will see on screen.
 
-## 0. What you need
+## Updating an existing installation to 0.1.13
 
-- The signed APK: `telemetria-307-0.1.12.apk` (in the repo's `dist/`).
+Install the signed APK over the previous version and open it once. Keep the existing server, token and ELM327 settings. For the real car, leave simulated mode **off**. Check **Estado → Inicio automático** for **Permisos concedidos**. This confirms the permissions only.
+
+1. With Bluetooth on, confirm that GPS, OBD and uploads work. Leave the usual music or navigation app visible.
+2. Switch off for at least three minutes. Repeat after an overnight stop. Record the time you switch on again. Leave Telemetría and its recent tasks untouched for at least two minutes.
+3. When parked, check **Estado → Inicio de la sesión**. Note the time and source of the session, and when you opened the screen. A start from **Pantalla principal** at the moment you opened the app needs investigation. The best evidence is a GPS fix or an engine reading measured before you opened it, even if it reached the server later.
+
+When Android reconnects the notification listener with Bluetooth off, the app waits for Bluetooth or a screen wake. After 30 seconds of elapsed time it can start GPS even without Bluetooth. Suspended devices only run the check when the CPU wakes. A one-time check after 90 seconds retries missing components. Simulated mode skips the Bluetooth wait.
+
+The **Arranques** section in `tools/diag_report.py` shows listener connections, requests, actual foreground starts, process exits, first GPS/OBD readings and the first acknowledged upload per session. `autostart.check` lists components with no recent data. `at_ms` is the original device time for delayed diagnostics. The timestamp in brackets is when the app saved the event to the queue.
+
+## 0. What you need for a fresh installation
+
+- The signed APK: `telemetria-307-0.1.13.apk` (in the repo's `dist/`).
 - A USB stick.
 - The ingest token, which is in `~/server-apps/.env` on the server. Do not copy it by hand: in step 1 it travels in a file.
 - The server URL: `https://<server>.<tailnet>.ts.net/api/v1/ingest` (the full path, with `/api/v1/ingest`; yours is shown by `tailscale funnel status` on the server).
@@ -40,7 +52,7 @@ The app guides you step by step. Grant them in this order:
 | Notifications | Allow (it can be skipped, but it helps to see the status) |
 | Battery | Allow the app not to be optimised. If the Junsun does not offer the screen, tap "Omitir" |
 | Display over other apps | Tap "Abrir ajustes" and allow **Mostrar sobre otras apps** for Telemetría 307 in the screen that opens. If the Junsun has no such screen, run `adb shell appops set dev.lnk.cartrace SYSTEM_ALERT_WINDOW allow`. It can be skipped with "Omitir", but then the app does not start by itself |
-| Notification access | Tap "Abrir ajustes" and allow **Acceso a notificaciones** for Telemetría 307. The app does not read or store notifications: Android reconnects this access after the unit closes the app, and that is what starts it again. If the Junsun has no such screen, run `adb shell cmd notification allow_listener dev.lnk.cartrace/dev.lnk.cartrace.service.WakeListener`. It can be skipped with "Omitir", but then the app does not start by itself. When updating from 0.1.11, the app asks for this step the next time it is opened |
+| Notification access | Tap "Abrir ajustes" and allow **Acceso a notificaciones** for Telemetría 307. The app disables all notification categories. If Android reconnects the listener after the unit closes the app, it can start telemetry again. If the Junsun has no such screen, run `adb shell cmd notification allow_listener dev.lnk.cartrace/dev.lnk.cartrace.service.WakeListener`. Skipping it with "Omitir" disables this recovery path. |
 
 If you deny a permission by mistake and it does not appear again, the app offers **"Abrir ajustes de la app"** to grant it by hand. The **"Ajustes"** button is available at all times.
 
@@ -60,9 +72,9 @@ Before starting, open the car's bot in Telegram and send it `/start` once.
 | --- | --- | --- |
 | 1 | With the ignition on, open **Estado** | Service active; "Envío al servidor" shows **"Enviados N registros · HH:MM"** in under a minute; the pending count goes down |
 | 2 | Send `/donde` to the bot | It answers **"🚗 En marcha · …"** with a pin in the centre of Madrid (that is the simulated route) |
-| 3 | Note the **"Arranque nº"** in Estado. Turn the ignition off, wait 2 minutes and turn it back on **without touching the tablet** | A short black flash, then the previous screen, and the notification "Telemetría 307 activa" appears; `/donde` says "En marcha" again within a couple of minutes. **"Arranque nº" may stay the same**, because the unit sleeps instead of rebooting |
+| 3 | Note the **"Arranque nº"** in Estado. Turn the ignition off, wait 2 minutes and turn it back on **without touching the tablet** | The notification "Telemetría 307 activa" appears, with or without a short black flash, and `/donde` says "En marcha" again within a couple of minutes. **"Arranque nº" may stay the same**, because the unit sleeps instead of rebooting |
 | 4 | With the ignition off for more than 5 minutes, send `/donde` | It answers **"🅿️ Aparcado desde las HH:MM"** with the last position |
-| 5 | If the tablet suspends instead of powering down (it comes back instantly with whatever you had open), leave the ignition off for more than 1 minute and come back | The data keeps arriving (I check it on the server: a new session with the `resumed` event must appear) |
+| 5 | If the tablet suspends instead of powering down (it comes back instantly with whatever you had open), leave the ignition off for more than 1 minute and come back | The data keeps arriving (I check it on the server: look for `resumed` if the process survived or `autostart.foreground` if the service restarted) |
 | 6 | Use navigation, music and a call as usual | Nothing gets slower or cuts out |
 
 ### What to note down and send me
