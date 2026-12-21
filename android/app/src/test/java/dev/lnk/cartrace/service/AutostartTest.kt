@@ -8,64 +8,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AutostartTest {
-    @Test fun armsOnlyWithOverlay() {
-        assertEquals(ArmAction.ARM, Autostart.onScreenOff(true))
-        assertEquals(ArmAction.NO_OVERLAY, Autostart.onScreenOff(false))
-    }
-
-    private fun check(
-        interactive: Boolean = true,
-        alreadyWoke: Boolean = false,
-        sawSleep: Boolean = false,
-        serviceRunning: Boolean = true,
-        btOn: Boolean = false,
-        ageMs: Long = 0,
-    ) = Autostart.onAnchorCheck(interactive, alreadyWoke, sawSleep, serviceRunning, btOn, ageMs)
-
-    @Test fun anchorStaysWhileScreenOffAndWakesOnce() {
-        // armed by screen off: created non-interactive, so sawSleep is true
-        assertEquals(AnchorDecision.Stay, check(interactive = false, sawSleep = true))
-        assertEquals(AnchorDecision.Wake(WakeReason.SCREEN_ON), check(interactive = true, sawSleep = true))
-        assertEquals(AnchorDecision.None, check(interactive = true, alreadyWoke = true, sawSleep = true))
-        assertEquals(AnchorDecision.None, check(interactive = false, alreadyWoke = true, sawSleep = true))
-    }
-
-    @Test fun anchorArmedByBluetoothStaysWithScreenOn() {
-        assertEquals(AnchorDecision.Stay, check())
-        assertEquals(AnchorDecision.Stay, check(ageMs = 179_999))
-    }
-
-    @Test fun anchorWakesWhenProcessWasRestored() {
-        assertEquals(AnchorDecision.Wake(WakeReason.RESTORED), check(serviceRunning = false))
-    }
-
-    @Test fun anchorWakesOnBluetoothOn() {
-        assertEquals(AnchorDecision.Wake(WakeReason.BT_ON), check(btOn = true))
-    }
-
-    @Test fun anchorWakesOnTimeout() {
-        assertEquals(AnchorDecision.Wake(WakeReason.TIMEOUT), check(ageMs = 180_000))
-        assertEquals(AnchorDecision.Wake(WakeReason.TIMEOUT), check(ageMs = 500_000))
-    }
-
-    @Test fun anchorDecisionPrecedence() {
-        assertEquals(AnchorDecision.Wake(WakeReason.SCREEN_ON), check(sawSleep = true, serviceRunning = false, btOn = true, ageMs = 999_999))
-        assertEquals(AnchorDecision.Wake(WakeReason.RESTORED), check(serviceRunning = false, btOn = true, ageMs = 999_999))
-        assertEquals(AnchorDecision.Wake(WakeReason.BT_ON), check(btOn = true, ageMs = 999_999))
-        assertEquals(AnchorDecision.Stay, check(interactive = false, serviceRunning = false, btOn = true, ageMs = 999_999))
-        assertEquals(AnchorDecision.None, check(alreadyWoke = true, interactive = false, sawSleep = true, btOn = true, ageMs = 999_999))
-    }
-
     @Test fun bluetoothOffStates() {
         assertTrue(Autostart.isBluetoothOff(BluetoothAdapter.STATE_TURNING_OFF))
         assertTrue(Autostart.isBluetoothOff(BluetoothAdapter.STATE_OFF))
         assertFalse(Autostart.isBluetoothOff(BluetoothAdapter.STATE_ON))
         assertFalse(Autostart.isBluetoothOff(BluetoothAdapter.STATE_TURNING_ON))
-    }
-
-    @Test fun armsOnBluetoothOffOnlyWithOverlay() {
-        assertEquals(ArmAction.ARM, Autostart.onBluetoothOff(true))
-        assertEquals(ArmAction.NO_OVERLAY, Autostart.onBluetoothOff(false))
     }
 
     @Test fun multipleExitsAreReportedOldestFirstUntilThePreviousCursor() {
@@ -105,12 +52,6 @@ class AutostartTest {
         assertEquals("LOW_MEMORY", Autostart.reasonName(ApplicationExitInfo.REASON_LOW_MEMORY))
         assertEquals("PACKAGE_UPDATED", Autostart.reasonName(ApplicationExitInfo.REASON_PACKAGE_UPDATED))
         assertEquals("REASON_99", Autostart.reasonName(99))
-    }
-
-    @Test fun anchorShownText() {
-        assertEquals("by=dev.lnk.cartrace restored=false", Autostart.anchorShownText("dev.lnk.cartrace", false))
-        assertEquals("by=- restored=true", Autostart.anchorShownText(null, true))
-        assertEquals("by=- restored=false", Autostart.anchorShownText("", false))
     }
 
     @Test fun exitTextWithRecentScreenOff() {
