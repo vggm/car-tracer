@@ -50,6 +50,7 @@ fun StatusScreen() {
     val queue by Status.queueSize.collectAsStateWithLifecycle()
     val upload by Status.lastUpload.collectAsStateWithLifecycle()
     val dropped by Status.dropped.collectAsStateWithLifecycle()
+    val sessionStart by Status.sessionStart.collectAsStateWithLifecycle()
     val bootCount by Status.bootCount.collectAsStateWithLifecycle()
     val errors by Status.errors.collectAsStateWithLifecycle()
     val obdLog by Status.obdLog.collectAsStateWithLifecycle()
@@ -113,6 +114,9 @@ fun StatusScreen() {
         Line("Descartados (cola llena)", Described(dropped.toString()))
         Line("Arranque nº", Described(Formatters.bootCount(bootCount), warning = Formatters.isBootCountSuspicious(bootCount)))
         Line("Inicio automático", Described(Formatters.autostart(overlay, listener), warning = !overlay || !listener))
+        if (running) sessionStart?.let { (trigger, at) ->
+            Line("Inicio de la sesión", Described("${Formatters.sessionOrigin(trigger)} · ${Formatters.time(at)}"))
+        }
         Text("Últimos errores", style = MaterialTheme.typography.titleMedium)
         if (errors.isEmpty()) Text("Ninguno") else errors.asReversed().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         Text(

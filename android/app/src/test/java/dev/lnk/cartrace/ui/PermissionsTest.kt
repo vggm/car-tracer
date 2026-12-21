@@ -13,6 +13,13 @@ class PermissionsTest {
         Permissions.BLUETOOTH_CONNECT, Permissions.POST_NOTIFICATIONS,
     )
 
+    @Test fun sessionOriginDistinguishesARealStartFromOpeningTheApp() {
+        assertEquals("Automático por Bluetooth", Formatters.sessionOrigin("listener.bt_on"))
+        assertEquals("Automático tras la espera", Formatters.sessionOrigin("listener.timeout"))
+        assertEquals("Tras la suspensión", Formatters.sessionOrigin("resume"))
+        assertEquals("Pantalla principal", Formatters.sessionOrigin("activity"))
+    }
+
     @Test fun orderIsFineThenBackground() {
         assertEquals(OnboardingStep.FINE_LOCATION, Permissions.nextStep(emptySet(), false, false, true))
         assertEquals(
@@ -89,7 +96,7 @@ class PermissionsTest {
     }
 
     @Test fun autostartStatusTexts() {
-        assertEquals("Listo", Formatters.autostart(true, true))
+        assertEquals("Permisos concedidos", Formatters.autostart(true, true))
         assertEquals("Falta permiso «Mostrar sobre otras apps»", Formatters.autostart(false, true))
         assertEquals("Falta «Acceso a notificaciones»", Formatters.autostart(true, false))
         assertEquals(

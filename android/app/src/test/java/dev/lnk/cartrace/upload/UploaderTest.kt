@@ -68,6 +68,18 @@ class UploaderTest {
         assertEquals(0, queue.size())
     }
 
+    @Test fun acknowledgesOnlyTheSessionsWithDeliveredRows() = runTest {
+        val got = mutableSetOf<String>()
+        uploader = Uploader(queue, settings, OkHttpClient(), "1", { emptyMap() }, { 1 },
+            onAcknowledged = { got.addAll(it) })
+        fill(1)
+        queue.add(EventRecord("id2", "fresh", 0, 0, "session_start"), Stamp(1, 2000, min + 2))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(
+            """{"accepted":0,"duplicates":1,"rejected":[{"index":1,"error":"ts"}]}"""))
+        uploader.uploadOnce()
+        assertEquals(setOf("s"), got)
+    }
+
     @Test fun deliversCommandsFrom200() = runTest {
         val got = mutableListOf<Command>()
         uploader = Uploader(queue, settings, OkHttpClient(), "1.0-test", { db.queueDao().offsets().associate { it.bootCount to it.offsetMs } }, { 1 }, onCommands = { got += it })

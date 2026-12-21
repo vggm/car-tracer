@@ -38,7 +38,7 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
         try {
-            context.startForegroundService(Intent(context, TelemetryService::class.java))
+            context.startForegroundService(Intent(context, TelemetryService::class.java).setAction("boot_or_update"))
         } catch (e: Exception) {
             Log.w(TAG, "could not start service", e)
             pending.add("boot.not_started", "startForegroundService: ${e.javaClass.simpleName}: ${e.message ?: ""}".trim())

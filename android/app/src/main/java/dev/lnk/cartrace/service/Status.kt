@@ -16,6 +16,10 @@ import java.util.Locale
 object Status {
     private const val MAX_ERRORS = 20
 
+    private val _sessionStart = MutableStateFlow<Pair<String, Long>?>(null)
+    val sessionStart = _sessionStart.asStateFlow()
+    fun setSessionStart(trigger: String, at: Long) { _sessionStart.value = trigger to at }
+
     private val _serviceRunning = MutableStateFlow(false)
     private val _obd = MutableStateFlow<ObdState>(ObdState.Connecting)
     private val _lastFix = MutableStateFlow<GpsFix?>(null)
@@ -67,6 +71,7 @@ object Status {
     }
 
     fun reset() {
+        _sessionStart.value = null
         _serviceRunning.value = false
         _obd.value = ObdState.Connecting
         _lastFix.value = null
