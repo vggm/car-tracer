@@ -12,6 +12,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Latest OBD value per key and the [elapsedMs] (elapsed-realtime clock) of the last reading. */
+data class LiveObd(val values: Map<String, Double>, val elapsedMs: Long)
+
 /** Process-wide observable state, written by the service and read by the UI. */
 object Status {
     private const val MAX_ERRORS = 20
@@ -31,6 +34,7 @@ object Status {
     private val _errors = MutableStateFlow<List<String>>(emptyList())
     private val _nextUploadAtMs = MutableStateFlow<Long?>(null)
     private val _obdLog = MutableStateFlow<List<String>>(emptyList())
+    private val _liveObd = MutableStateFlow<LiveObd?>(null)
 
     val serviceRunning: StateFlow<Boolean> = _serviceRunning.asStateFlow()
     val obd: StateFlow<ObdState> = _obd.asStateFlow()
@@ -45,6 +49,8 @@ object Status {
     val nextUploadAtMs: StateFlow<Long?> = _nextUploadAtMs.asStateFlow()
     /** Raw ELM327 conversation, oldest first. */
     val obdLog: StateFlow<List<String>> = _obdLog.asStateFlow()
+
+    val liveObd: StateFlow<LiveObd?> = _liveObd.asStateFlow()
 
     fun setServiceRunning(v: Boolean) { _serviceRunning.value = v }
     fun setObd(v: ObdState) { _obd.value = v }
@@ -64,6 +70,9 @@ object Status {
     fun setDropped(v: Int) { _dropped.value = v }
     fun setNextUploadAt(v: Long?) { _nextUploadAtMs.value = v }
     fun setObdLog(lines: List<String>) { _obdLog.value = lines }
+    fun mergeLiveObd(values: Map<String, Double>, elapsedMs: Long) {
+        _liveObd.update { LiveObd((it?.values ?: emptyMap()) + values, elapsedMs) }
+    }
 
     fun addError(message: String, atMs: Long = System.currentTimeMillis()) {
         val stamped = "${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(atMs))} · $message"
@@ -83,5 +92,6 @@ object Status {
         _errors.value = emptyList()
         _nextUploadAtMs.value = null
         _obdLog.value = emptyList()
+        _liveObd.value = null
     }
 }

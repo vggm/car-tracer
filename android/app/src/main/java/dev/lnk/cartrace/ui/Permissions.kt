@@ -10,6 +10,9 @@ import java.util.Locale
 
 enum class OnboardingStep { FINE_LOCATION, BACKGROUND_LOCATION, BLUETOOTH_CONNECT, POST_NOTIFICATIONS, BATTERY, OVERLAY, LISTENER }
 
+/** "Paso N de M" shown above the onboarding progress bar. */
+fun stepLabel(step: OnboardingStep): String = "Paso ${step.ordinal + 1} de ${OnboardingStep.entries.size}"
+
 object Permissions {
     const val FINE_LOCATION = Manifest.permission.ACCESS_FINE_LOCATION
     const val BACKGROUND_LOCATION = Manifest.permission.ACCESS_BACKGROUND_LOCATION

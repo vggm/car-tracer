@@ -145,4 +145,9 @@ class PermissionsTest {
         assertTrue(Formatters.isBootCountSuspicious(-3))
         assertFalse(Formatters.isBootCountSuspicious(null))
     }
+
+    @Test fun stepLabelCountsFromOne() {
+        assertEquals("Paso 1 de 7", stepLabel(OnboardingStep.FINE_LOCATION))
+        assertEquals("Paso 7 de 7", stepLabel(OnboardingStep.LISTENER))
+    }
 }

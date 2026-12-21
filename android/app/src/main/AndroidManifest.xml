@@ -17,8 +17,10 @@
     <application
         android:name=".CarTraceApp"
         android:allowBackup="false"
-        android:label="car-trace"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:icon="@mipmap/ic_launcher"
+        android:label="Telemetría 307"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.CarTrace">
         <activity
             android:name=".MainActivity"
             android:exported="true">

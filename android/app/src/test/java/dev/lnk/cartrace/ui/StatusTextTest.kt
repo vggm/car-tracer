@@ -5,6 +5,8 @@ import dev.lnk.cartrace.upload.UploadOutcome
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import dev.lnk.cartrace.service.LiveObd
+import dev.lnk.cartrace.ui.theme.Tone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -136,5 +138,74 @@ class StatusTextTest {
         assertEquals("1 registro", StatusText.records(1))
         assertEquals("0 registros", StatusText.records(0))
         assertEquals("12 registros", StatusText.records(12))
+    }
+
+    @Test fun titleAndSubtitleSplitAtFirstSeparator() {
+        val d = Described("Con señal · hace 1 s · precisión 4 m")
+        assertEquals("Con señal", StatusText.title(d))
+        assertEquals("hace 1 s · precisión 4 m", StatusText.subtitle(d))
+        assertEquals("Buscando señal GPS…", StatusText.title(Described("Buscando señal GPS…")))
+        assertNull(StatusText.subtitle(Described("Buscando señal GPS…")))
+    }
+
+    @Test fun partTones() {
+        assertEquals(Tone.IDLE, StatusText.gpsTone(null, null))
+        assertEquals(Tone.OK, StatusText.gpsTone(1L, 5_000))
+        assertEquals(Tone.BAD, StatusText.gpsTone(1L, 121_000))
+        assertEquals(Tone.IDLE, StatusText.obdTone(ObdState.Connecting))
+        assertEquals(Tone.OK, StatusText.obdTone(ObdState.Connected("6")))
+        assertEquals(Tone.WARN, StatusText.obdTone(ObdState.Retrying("x", 1000)))
+        assertEquals(Tone.IDLE, StatusText.uploadTone(null))
+        assertEquals(Tone.OK, StatusText.uploadTone(UploadOutcome.Idle))
+        assertEquals(Tone.OK, StatusText.uploadTone(UploadOutcome.Sent(2, 0, 0)))
+        assertEquals(Tone.WARN, StatusText.uploadTone(UploadOutcome.Sent(2, 0, 1, "bad")))
+        assertEquals(Tone.WARN, StatusText.uploadTone(UploadOutcome.Retry("io: UnknownHostException")))
+        assertEquals(Tone.BAD, StatusText.uploadTone(UploadOutcome.Unauthorized))
+    }
+
+    @Test fun overallState() {
+        val ok = Tone.OK
+        assertEquals(Tone.OK, StatusText.overall(true, ok, ok, ok))
+        assertEquals(Tone.WARN, StatusText.overall(true, ok, Tone.IDLE, ok))
+        assertEquals(Tone.WARN, StatusText.overall(true, ok, ok, Tone.BAD))
+        assertEquals(Tone.BAD, StatusText.overall(false, ok, ok, ok))
+        assertEquals("Registrando", StatusText.overallLabel(Tone.OK))
+        assertEquals("Con avisos", StatusText.overallLabel(Tone.WARN))
+        assertEquals("Detenido", StatusText.overallLabel(Tone.BAD))
+    }
+
+    @Test fun uploadSubtitleAddsQueue() {
+        assertEquals("a", StatusText.uploadSubtitle("a", 0))
+        assertEquals("a · 1 pendiente", StatusText.uploadSubtitle("a", 1))
+        assertEquals("a · 3 pendientes", StatusText.uploadSubtitle("a", 3))
+        assertEquals("2 pendientes", StatusText.uploadSubtitle(null, 2))
+        assertNull(StatusText.uploadSubtitle(null, 0))
+    }
+
+    @Test fun lowerFirst() = assertEquals("automático por Bluetooth", StatusText.lowerFirst("Automático por Bluetooth"))
+
+    @Test fun obdValueOnlyWhenConnectedAndFresh() {
+        val live = LiveObd(mapOf("rpm" to 2450.0), elapsedMs = 100_000)
+        assertEquals(2450.0, StatusText.obdValue(live, true, 110_000, "rpm")!!, 0.0)
+        assertNull(StatusText.obdValue(live, true, 115_000, "rpm"))
+        assertNull(StatusText.obdValue(live, false, 101_000, "rpm"))
+        assertNull(StatusText.obdValue(live, true, 101_000, "speed_kmh"))
+        assertNull(StatusText.obdValue(null, true, 101_000, "rpm"))
+    }
+
+    @Test fun speedFallsBackToGps() {
+        assertEquals(50.0, StatusText.speedKmh(50.0, 30.0)!!, 0.0)
+        assertEquals(36.0, StatusText.speedKmh(null, 10.0)!!, 1e-9)
+        assertNull(StatusText.speedKmh(null, null))
+    }
+
+    @Test fun numbersUseSpanishFormat() {
+        assertEquals("2.450", StatusText.grouped(2450.0))
+        assertEquals("850", StatusText.grouped(850.0))
+        assertEquals("14,1", StatusText.decimal(14.06))
+        assertEquals("92", StatusText.integer(91.6))
+        assertEquals("—", StatusText.integer(null))
+        assertEquals("—", StatusText.grouped(null))
+        assertEquals("—", StatusText.decimal(null))
     }
 }

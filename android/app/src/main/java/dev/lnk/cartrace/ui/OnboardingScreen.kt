@@ -1,15 +1,35 @@
 package dev.lnk.cartrace.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import dev.lnk.cartrace.R
+import dev.lnk.cartrace.ui.theme.Palette
 
 @Composable
 fun OnboardingScreen(
@@ -57,16 +77,48 @@ fun OnboardingScreen(
             "Abrir ajustes",
         )
     }
-    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Configuración inicial", style = MaterialTheme.typography.headlineSmall)
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(body)
-        Button(onClick = onAction) { Text(button) }
-        if (permanentlyDenied) {
-            Text("El permiso fue denegado. Concédelo desde los ajustes de la app.")
-            Button(onClick = onOpenAppSettings) { Text("Abrir ajustes de la app") }
+    val icon = when (step) {
+        OnboardingStep.FINE_LOCATION, OnboardingStep.BACKGROUND_LOCATION -> R.drawable.ic_gps
+        OnboardingStep.BLUETOOTH_CONNECT -> R.drawable.ic_obd
+        OnboardingStep.POST_NOTIFICATIONS, OnboardingStep.LISTENER -> R.drawable.ic_notification
+        OnboardingStep.BATTERY, OnboardingStep.OVERLAY -> R.drawable.ic_bolt
+    }
+    Box(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.widthIn(max = 560.dp).verticalScroll(rememberScrollState())
+                .background(Palette.Surface, RoundedCornerShape(14.dp)).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Configuración inicial", color = Palette.Muted, style = MaterialTheme.typography.labelLarge)
+                Text(stepLabel(step), color = Palette.Muted, style = MaterialTheme.typography.labelLarge)
+            }
+            LinearProgressIndicator(
+                progress = { (step.ordinal + 1f) / OnboardingStep.entries.size },
+                modifier = Modifier.fillMaxWidth().height(4.dp),
+                color = Palette.Accent,
+                trackColor = Palette.Line,
+            )
+            Box(
+                Modifier.size(52.dp).background(Palette.AccentContainer, RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), null, Modifier.size(28.dp), tint = Palette.Accent)
+            }
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(body, color = Palette.Muted)
+            Button(onClick = onAction, Modifier.fillMaxWidth()) { Text(button) }
+            if (permanentlyDenied) {
+                Text("El permiso fue denegado. Concédelo desde los ajustes de la app.", color = Palette.Warn)
+                Button(onClick = onOpenAppSettings, Modifier.fillMaxWidth()) { Text("Abrir ajustes de la app") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                if (onSkip != null) TextButton(onClick = onSkip) { Text("Omitir") } else Spacer(Modifier)
+                TextButton(onClick = onOpenSettings) { Text("Ajustes") }
+            }
         }
-        if (onSkip != null) TextButton(onClick = onSkip) { Text("Omitir") }
-        TextButton(onClick = onOpenSettings) { Text("Ajustes") }
     }
 }
