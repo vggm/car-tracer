@@ -9,6 +9,12 @@ class UploadPolicyTest {
         assertEquals(600_000L, UploadPolicy.nextDelayMs(1000))
     }
 
+    @Test fun networkRetryOnlyWhileWaitingOnBackoff() {
+        assertEquals(null, UploadPolicy.networkRetryDetail(null, 1_000_000))
+        assertEquals("waited_s=29", UploadPolicy.networkRetryDetail(1_030_000, 1_000_500))
+        assertEquals("waited_s=0", UploadPolicy.networkRetryDetail(1_000_000, 1_000_500))
+    }
+
     @Test fun classify() {
         assertEquals(UploadOutcomeKind.SENT, UploadPolicy.classify(200))
         assertEquals(UploadOutcomeKind.SENT, UploadPolicy.classify(299))

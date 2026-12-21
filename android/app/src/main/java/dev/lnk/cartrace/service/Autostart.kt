@@ -3,22 +3,13 @@ package dev.lnk.cartrace.service
 import android.app.ApplicationExitInfo
 import android.bluetooth.BluetoothAdapter
 
-enum class ArmAction { ARM, NO_OVERLAY }
-
 enum class ListenerDecision { ALREADY_RUNNING, START, MISSING_PERMISSIONS }
 
-enum class WakeReason { SCREEN_ON, RESTORED, BT_ON, TIMEOUT }
-
-sealed class AnchorDecision {
-    object Stay : AnchorDecision()
-    object None : AnchorDecision()
-    data class Wake(val reason: WakeReason) : AnchorDecision()
-}
+enum class WakeReason { SCREEN_ON, BT_ON, TIMEOUT }
 
 /** Pure decision logic for autostart; the Android glue lives elsewhere. */
 object Autostart {
     const val SCREEN_OFF_WINDOW_MS = 600_000L
-    const val ANCHOR_TIMEOUT_MS = 180_000L
     const val PREFS = "autostart"
     const val KEY_LAST_BT_OFF = "last_bt_off_ms"
 
@@ -38,30 +29,8 @@ object Autostart {
         return base + bt
     }
 
-    fun onScreenOff(overlayGranted: Boolean): ArmAction =
-        if (overlayGranted) ArmAction.ARM else ArmAction.NO_OVERLAY
-
-    fun onBluetoothOff(overlayGranted: Boolean): ArmAction = onScreenOff(overlayGranted)
-
     fun isBluetoothOff(state: Int): Boolean =
         state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF
-
-    fun onAnchorCheck(
-        interactive: Boolean,
-        alreadyWoke: Boolean,
-        sawSleep: Boolean,
-        serviceRunning: Boolean,
-        btOn: Boolean,
-        ageMs: Long,
-    ): AnchorDecision = when {
-        alreadyWoke -> AnchorDecision.None
-        !interactive -> AnchorDecision.Stay
-        sawSleep -> AnchorDecision.Wake(WakeReason.SCREEN_ON)
-        !serviceRunning -> AnchorDecision.Wake(WakeReason.RESTORED)
-        btOn -> AnchorDecision.Wake(WakeReason.BT_ON)
-        ageMs >= ANCHOR_TIMEOUT_MS -> AnchorDecision.Wake(WakeReason.TIMEOUT)
-        else -> AnchorDecision.Stay
-    }
 
     /** Android returns newest first. Stop at the previous cursor, even after a clock correction. */
     fun <T> unreportedExits(newestFirst: List<T>, lastReportedMs: Long?, timestamp: (T) -> Long): List<T> =
@@ -87,9 +56,6 @@ object Autostart {
         ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "PACKAGE_UPDATED"
         else -> "REASON_$reason"
     }
-
-    fun anchorShownText(referrerHost: String?, restored: Boolean): String =
-        "by=${if (referrerHost.isNullOrBlank()) "-" else referrerHost} restored=$restored"
 
     fun exitText(
         reason: String,

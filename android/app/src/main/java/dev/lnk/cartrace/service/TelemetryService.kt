@@ -10,12 +10,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.IBinder
 import android.os.SystemClock
-import android.provider.Settings
 import android.util.Log
 import dev.lnk.cartrace.BuildConfig
-import dev.lnk.cartrace.WakeAnchorActivity
 import dev.lnk.cartrace.contract.EventRecord
 import dev.lnk.cartrace.contract.Command
 import dev.lnk.cartrace.contract.Events
@@ -47,6 +47,7 @@ import dev.lnk.cartrace.settings.SettingsSnapshot
 import dev.lnk.cartrace.sim.FakeElmTransport
 import dev.lnk.cartrace.sim.FakeGpsSource
 import dev.lnk.cartrace.upload.UploadOutcome
+import dev.lnk.cartrace.upload.UploadPolicy
 import dev.lnk.cartrace.upload.Uploader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -130,6 +131,28 @@ class TelemetryService : Service() {
         Status.setServiceRunning(true)
         registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         registerReceiver(bluetoothReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), Context.RECEIVER_NOT_EXPORTED)
+        try {
+            getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
+            networkCallbackRegistered = true
+        } catch (e: Exception) {
+            Log.w(TAG, "network callback registration failed", e)
+        }
+    }
+
+    private var networkCallbackRegistered = false
+
+    /** At wake there is no mobile network yet: retry as soon as one shows up instead of sitting out the backoff. */
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            scope?.launch {
+                safely("network available") {
+                    val detail = UploadPolicy.networkRetryDetail(Status.nextUploadAtMs.value, System.currentTimeMillis())
+                        ?: return@safely
+                    uploadLoop?.resetBackoff()
+                    diag.report("upload.network_available", detail)
+                }
+            }
+        }
     }
 
     private fun startCapture(trigger: String) {
@@ -150,7 +173,6 @@ class TelemetryService : Service() {
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             autostartPrefs.edit().putLong(KEY_LAST_SCREEN_OFF, System.currentTimeMillis()).apply()
-            armAnchor("screen_off", Autostart.onScreenOff(Settings.canDrawOverlays(this@TelemetryService)))
         }
     }
 
@@ -163,23 +185,6 @@ class TelemetryService : Service() {
             }
             if (!Autostart.isBluetoothOff(state)) return
             autostartPrefs.edit().putLong(Autostart.KEY_LAST_BT_OFF, System.currentTimeMillis()).apply()
-            armAnchor("bt", Autostart.onBluetoothOff(Settings.canDrawOverlays(this@TelemetryService)))
-        }
-    }
-
-    private fun armAnchor(trigger: String, action: ArmAction) {
-        try {
-            when (action) {
-                ArmAction.NO_OVERLAY -> reportAsync("autostart.no_overlay", "trigger=$trigger")
-                ArmAction.ARM -> {
-                    startActivity(
-                        Intent(this, WakeAnchorActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                    reportAsync("autostart.armed", "trigger=$trigger")
-                }
-            }
-        } catch (e: Exception) {
-            reportAsync("autostart.launch_failed", "trigger=$trigger ${e.javaClass.simpleName}: ${e.message ?: ""}".trim())
         }
     }
 
@@ -320,6 +325,7 @@ class TelemetryService : Service() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(screenOffReceiver) }
         runCatching { unregisterReceiver(bluetoothReceiver) }
+        if (networkCallbackRegistered) runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback) }
         scope?.cancel()
         scope = null
         synchronized(gpsLock) {

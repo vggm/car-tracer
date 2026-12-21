@@ -28,14 +28,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".WakeAnchorActivity"
-            android:exported="true"
-            android:launchMode="singleInstance"
-            android:taskAffinity="dev.lnk.cartrace.anchor"
-            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
-
         <service
             android:name=".service.TelemetryService"
             android:exported="false"

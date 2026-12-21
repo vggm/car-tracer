@@ -29,6 +29,10 @@ object UploadPolicy {
         else -> UploadOutcomeKind.RETRY
     }
 
+    /** Diag detail when the network came back during a failure backoff (retry now), null when not waiting. */
+    fun networkRetryDetail(nextUploadAtMs: Long?, nowMs: Long): String? =
+        nextUploadAtMs?.let { "waited_s=${maxOf(0L, it - nowMs) / 1000}" }
+
     fun nextDelayMs(failures: Int): Long {
         val n = failures.coerceIn(0, 16)
         return minOf(BASE_MS shl n, MAX_MS)
