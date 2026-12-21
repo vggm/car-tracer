@@ -72,7 +72,7 @@ Before starting, open the car's bot in Telegram and send it `/start` once.
 | --- | --- | --- |
 | 1 | With the ignition on, open **Estado** | Service active; "Envío al servidor" shows **"Enviados N registros · HH:MM"** in under a minute; the pending count goes down |
 | 2 | Send `/donde` to the bot | It answers **"🚗 En marcha · …"** with a pin in the centre of Madrid (that is the simulated route) |
-| 3 | Note the **"Arranque nº"** in Estado. Turn the ignition off, wait 2 minutes and turn it back on **without touching the tablet** | The notification "Telemetría 307 activa" appears, with or without a short black flash, and `/donde` says "En marcha" again within a couple of minutes. **"Arranque nº" may stay the same**, because the unit sleeps instead of rebooting |
+| 3 | Note the **"Arranque nº"** in Estado. Turn the ignition off, wait 2 minutes and turn it back on **without touching the tablet** | The notification "Telemetría 307 activa" appears (no black screen; the app restarts through notification access), and `/donde` says "En marcha" again within a couple of minutes. **"Arranque nº" may stay the same**, because the unit sleeps instead of rebooting |
 | 4 | With the ignition off for more than 5 minutes, send `/donde` | It answers **"🅿️ Aparcado desde las HH:MM"** with the last position |
 | 5 | If the tablet suspends instead of powering down (it comes back instantly with whatever you had open), leave the ignition off for more than 1 minute and come back | The data keeps arriving (I check it on the server: look for `resumed` if the process survived or `autostart.foreground` if the service restarted) |
 | 6 | Use navigation, music and a call as usual | Nothing gets slower or cuts out |
