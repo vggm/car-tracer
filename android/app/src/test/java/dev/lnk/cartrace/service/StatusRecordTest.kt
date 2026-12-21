@@ -46,4 +46,12 @@ class StatusRecordTest {
         Status.reset()
         assertEquals(null, Status.nextUploadAtMs.value)
     }
+
+    @Test fun liveObdMergesValuesAndResets() {
+        Status.mergeLiveObd(mapOf("rpm" to 900.0), 10L)
+        Status.mergeLiveObd(mapOf("speed_kmh" to 30.0), 20L)
+        assertEquals(LiveObd(mapOf("rpm" to 900.0, "speed_kmh" to 30.0), 20L), Status.liveObd.value)
+        Status.reset()
+        assertEquals(null, Status.liveObd.value)
+    }
 }
