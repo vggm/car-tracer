@@ -16,13 +16,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
@@ -34,10 +45,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.LifecycleEventObserver
 import dev.lnk.cartrace.service.AppGraph
 import dev.lnk.cartrace.service.WakeListener
@@ -47,11 +62,13 @@ import dev.lnk.cartrace.ui.OnboardingStep
 import dev.lnk.cartrace.ui.Permissions
 import dev.lnk.cartrace.ui.SettingsScreen
 import dev.lnk.cartrace.ui.StatusScreen
+import dev.lnk.cartrace.ui.theme.CarTraceTheme
+import dev.lnk.cartrace.ui.theme.Palette
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { Surface(Modifier.fillMaxSize()) { App() } } }
+        setContent { CarTraceTheme { Surface(Modifier.fillMaxSize(), color = Palette.Bg) { App() } } }
     }
 }
 
@@ -134,8 +151,10 @@ private fun App() {
 
     when {
         current == null -> Tabs()
-        showSettings -> Column(Modifier.statusBarsPadding()) {
-            TextButton(onClick = { showSettings = false }) { Text("Volver") }
+        showSettings -> Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
+            Row(Modifier.padding(horizontal = 8.dp)) {
+                TextButton(onClick = { showSettings = false }) { Text("Volver") }
+            }
             SettingsScreen()
         }
         else -> OnboardingScreen(
@@ -195,11 +214,46 @@ private fun Context.findActivity(): Activity? {
 @Composable
 private fun Tabs() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    Column(Modifier.statusBarsPadding()) {
-        TabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Estado") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Ajustes") })
+    Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        NavigationRail(
+            containerColor = Palette.Surface,
+            header = {
+                Box(
+                    Modifier.padding(vertical = 8.dp).size(44.dp)
+                        .background(Palette.Accent, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painterResource(R.drawable.ic_nav_status), null,
+                        Modifier.size(26.dp), colorFilter = ColorFilter.tint(Palette.OnAccent),
+                    )
+                }
+            },
+        ) {
+            Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
+                RailItem(tab == 0, { tab = 0 }, R.drawable.ic_nav_status, "Estado")
+                RailItem(tab == 1, { tab = 1 }, R.drawable.ic_nav_settings, "Ajustes")
+            }
         }
-        if (tab == 0) StatusScreen() else SettingsScreen()
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            if (tab == 0) StatusScreen() else SettingsScreen()
+        }
     }
+}
+
+@Composable
+private fun RailItem(selected: Boolean, onClick: () -> Unit, icon: Int, label: String) {
+    NavigationRailItem(
+        selected = selected,
+        onClick = onClick,
+        icon = { Icon(painterResource(icon), null) },
+        label = { Text(label) },
+        colors = NavigationRailItemDefaults.colors(
+            selectedIconColor = Palette.Accent,
+            selectedTextColor = Palette.Accent,
+            indicatorColor = Palette.AccentContainer,
+            unselectedIconColor = Palette.Muted,
+            unselectedTextColor = Palette.Muted,
+        ),
+    )
 }
