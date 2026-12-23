@@ -725,3 +725,21 @@ a.mp-btn:hover { background: var(--surface-2); }
   .loc-halo { animation: loc-ping 1.6s ease-out infinite; }
   @keyframes loc-ping { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
 }
+
+/* Posición del móvil (solo dentro de la app del panel). */
+.loc-me { margin-bottom: 0.8rem; }
+.loc-near { display: flex; align-items: center; gap: 0.8rem; }
+.loc-arrow { display: grid; place-items: center; flex: none; width: 3.4rem; height: 3.4rem; border-radius: 50%; background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+.loc-arrow[hidden] { display: none; }
+.loc-arrow svg { width: 1.75rem; height: 1.75rem; fill: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .loc-arrow { transition: transform .2s linear; }
+}
+.loc-dist { font-size: 1.4rem; font-weight: 500; line-height: 1.2; }
+.loc-ask { width: 100%; }
+.loc-me .loc-sub + .loc-ask { margin-top: 0.667rem; }
+.loc-map path.loc-acc { stroke: none; fill: var(--accent); fill-opacity: .13; }
+.loc-map path.loc-line { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 2 9; fill: none; }
+.loc-map path.loc-me-dot { stroke: #fff; stroke-width: 3; stroke-opacity: 1; fill: var(--accent); fill-opacity: 1; }
+.loc-with-me .loc-pin-body { fill: var(--text); stroke: var(--bg); }
+.loc-with-me .loc-pin-text { fill: var(--bg); }

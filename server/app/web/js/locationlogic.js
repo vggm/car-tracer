@@ -1,5 +1,5 @@
 // Lógica pura de la vista Ubicación (sin DOM ni Leaflet, para poder probarla en node).
-import { hhmm } from "./fmt.js";
+import { hhmm, n1 } from "./fmt.js";
 
 const LIVE = new Set(["moving", "idle", "engine_off", "stopped"]);
 const LABELS = {
@@ -42,4 +42,59 @@ export function subtitle(data, now) {
   if (data.state === "parked") return `Desde las ${hhmm(ts)} · ${agoText(ts, now)}`;
   if (data.state === "no_signal") return `Desde las ${hhmm(ts)} · iba en marcha`;
   return "";
+}
+
+// Posición del móvil (app del panel). Todo se calcula en el teléfono.
+const MAP_MAX_M = 2000;
+const NEAR_M = 15;
+const NEAR_MAX_ACC_M = 30;
+const WALK_M_PER_MIN = 80;
+const GPS_GAP_MS = 120_000; // igual que GPS_GAP_MS en app/location.py
+const DOUBT_ACC_M = 30;
+
+const rad = (d) => (d * Math.PI) / 180;
+
+export function distanceM(a, b) {
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2
+    + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
+}
+
+// Initial bearing in degrees, 0 = north, clockwise.
+export function bearingDeg(from, to) {
+  const p1 = rad(from.lat), p2 = rad(to.lat), dl = rad(to.lon - from.lon);
+  const deg = Math.atan2(Math.sin(dl) * Math.cos(p2),
+    Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) * 180 / Math.PI;
+  return (deg + 360) % 360;
+}
+
+// Next CSS rotation for `target`, turning the short way from `prev` (null the first time).
+export function turnTo(prev, target) {
+  const from = prev ?? 0;
+  return from + ((((target - from) % 360) + 540) % 360) - 180;
+}
+
+export function phoneInfo({ distance, acc, heading, moving }) {
+  const m = Math.round(distance);
+  const near = distance <= NEAR_M || (acc <= NEAR_MAX_ACC_M && distance <= acc);
+  const map = distance <= MAP_MAX_M;
+  const guide = map && !moving;
+  const arrow = guide && heading !== null && heading !== undefined;
+  const title = near ? "Estás junto al coche" : `A ${m < 1000 ? `${m} m` : `${n1(distance / 1000)} km`} del coche`;
+  const walk = `${Math.max(1, Math.round(distance / WALK_M_PER_MIN))} min andando`;
+  const sub = near || !guide ? "" : arrow ? `${walk} · sigue la flecha` : walk;
+  return { title, sub, near, map, arrow, line: guide && !near };
+}
+
+// Bounds holding both points with the car in the centre: the map tiles requested
+// from the server then depend on how far the phone is, not on where it is.
+export function boundsAround(car, phone) {
+  const dLat = Math.abs(phone.lat - car.lat), dLon = Math.abs(phone.lon - car.lon);
+  return [[car.lat - dLat, car.lon - dLon], [car.lat + dLat, car.lon + dLon]];
+}
+
+export function approxText({ state, last_ts, point }) {
+  if (state !== "parked" || !point) return "";
+  if (last_ts - point.ts <= GPS_GAP_MS && point.acc_m <= DOUBT_ACC_M) return "";
+  return `Posición aproximada: última señal GPS a las ${hhmm(point.ts)}`;
 }

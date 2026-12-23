@@ -3,6 +3,7 @@ import { el, skeleton, emptyState, errorCard } from "./ui.js";
 import { onThemeChange } from "./theme.js";
 import { addBasemap } from "./basemap.js";
 import { n0 } from "./fmt.js";
+import { createPhoneView } from "./phone.js";
 import { isLive, stateLabel, directionsUrl, subtitle } from "./locationlogic.js";
 
 const POLL_MS = 10000;
@@ -64,6 +65,7 @@ export async function render(root, params, query) {
   let dead = false, map = null, basemap = null, marker = null, markerKind = null, lastLL = null;
   let timer = null, offTheme = null, reqId = 0, last = null, mapCard = null, mapEl = null, info = null;
 
+  const phone = createPhoneView();
   const clearTimer = () => { if (timer) clearTimeout(timer); timer = null; };
   const alive = () => !dead && root.isConnected;
 
@@ -111,12 +113,14 @@ export async function render(root, params, query) {
       if (info) info.remove();
       info = el("section", { class: "card" }, emptyState("Todavía no hay datos del coche."));
       body.append(info);
+      phone.update(data, null, map, mapCard);
       return;
     }
     paintMap(data);
     if (info) info.remove();
     info = infoCard(data);
     body.append(info);
+    phone.update(data, info, map, mapCard);
   }
 
   function schedule() {
@@ -146,8 +150,8 @@ export async function render(root, params, query) {
 
   const onVis = () => {
     if (!alive()) return;
-    if (document.visibilityState === "hidden") clearTimer();
-    else if (last) refresh(false);
+    if (document.visibilityState === "hidden") { clearTimer(); phone.stop(); }
+    else if (last) { phone.start(); refresh(false); }
   };
   document.addEventListener("visibilitychange", onVis);
 
@@ -156,6 +160,7 @@ export async function render(root, params, query) {
   return () => {
     dead = true;
     clearTimer();
+    phone.close();
     document.removeEventListener("visibilitychange", onVis);
     if (offTheme) offTheme();
     offTheme = null;
