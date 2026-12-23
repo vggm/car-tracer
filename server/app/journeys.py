@@ -1,8 +1,13 @@
-"""Journeys ("viajes"): trips joined by hand, stored as a time range so they survive recomputation."""
+"""Journeys ("viajes"): consecutive trips separated by short stops.
+
+Stops of up to AUTO_JOIN_MS join by themselves. Only the exceptions are stored, as times so they
+survive recomputation: `journeys` links trips across a longer stop, `journey_cuts` separates them."""
 import sqlite3
 from dataclasses import dataclass
 
 from app.trips import Trip
+
+AUTO_JOIN_MS = 3 * 3_600_000
 
 
 @dataclass(frozen=True)
@@ -10,6 +15,12 @@ class Journey:
     id: int
     start_ts: int
     end_ts: int
+
+
+@dataclass(frozen=True)
+class Links:
+    manual: list[Journey]
+    cuts: list[int]
 
 
 @dataclass(frozen=True)
@@ -29,12 +40,11 @@ def _max(values):
 
 @dataclass(frozen=True)
 class JourneyView:
-    journey_id: int
     segments: list[Trip]  # oldest first, always 2 or more
 
     @property
     def id(self) -> str:
-        return f"v{self.journey_id}"
+        return f"v{self.segments[0].start_ts}"
 
     @property
     def start_ts(self) -> int:
@@ -114,46 +124,55 @@ def parse_journey_id(s: str) -> int | None:
     return None
 
 
-def load_journeys(conn: sqlite3.Connection) -> list[Journey]:
-    return [Journey(*r) for r in conn.execute("SELECT id, start_ts, end_ts FROM journeys ORDER BY start_ts, id")]
+def load_links(conn: sqlite3.Connection) -> Links:
+    return Links(
+        [Journey(*r) for r in conn.execute("SELECT id, start_ts, end_ts FROM journeys")],
+        [r[0] for r in conn.execute("SELECT ts FROM journey_cuts")],
+    )
 
 
-def _overlaps(trip: Trip, j: Journey) -> bool:
-    return trip.start_ts <= j.end_ts and trip.end_ts >= j.start_ts
+def _covered(a: Trip, b: Trip, manual: list[Journey]) -> bool:
+    return any(j.start_ts <= a.end_ts and j.end_ts >= b.start_ts for j in manual)
 
 
-def _views(trips: list[Trip], journeys: list[Journey]) -> tuple[list[JourneyView], set[str]]:
-    """Visible journeys (2+ trips) and the ids of the trips they claim."""
-    ordered = sorted(trips, key=lambda t: t.start_ts)
-    taken: set[str] = set()
-    views: list[JourneyView] = []
-    for j in sorted(journeys, key=lambda j: (j.start_ts, j.id)):
-        segs = [t for t in ordered if t.id not in taken and _overlaps(t, j)]
-        if len(segs) >= 2:
-            views.append(JourneyView(j.id, segs))
-            taken.update(t.id for t in segs)
-    return views, taken
+def _joined(a: Trip, b: Trip, links: Links) -> bool:
+    """Whether the stop between two consecutive trips is joined. A cut always wins."""
+    if any(a.end_ts <= ts <= b.start_ts for ts in links.cuts):
+        return False
+    return b.start_ts - a.end_ts <= AUTO_JOIN_MS or _covered(a, b, links.manual)
 
 
-def group_items(trips: list[Trip], journeys: list[Journey]) -> list[Item]:
-    views, taken = _views(trips, journeys)
-    items: list[Item] = [*views, *(t for t in trips if t.id not in taken)]
-    return sorted(items, key=lambda i: i.start_ts, reverse=True)
+def _chains(trips: list[Trip], links: Links) -> list[list[Trip]]:
+    """Maximal runs of trips with joined stops, oldest first."""
+    chains: list[list[Trip]] = []
+    for t in sorted(trips, key=lambda t: t.start_ts):
+        if chains and _joined(chains[-1][-1], t, links):
+            chains[-1].append(t)
+        else:
+            chains.append([t])
+    return chains
 
 
-def find_journey(trips: list[Trip], journeys: list[Journey], journey_id: int) -> JourneyView | None:
-    views, _ = _views(trips, journeys)
-    return next((v for v in views if v.journey_id == journey_id), None)
+def group_items(trips: list[Trip], links: Links) -> list[Item]:
+    """Journeys and loose trips, newest first."""
+    return [JourneyView(c) if len(c) > 1 else c[0] for c in reversed(_chains(trips, links))]
 
 
-def journey_of(trip: Trip, journeys: list[Journey], trips: list[Trip]) -> str | None:
-    for v in _views(trips, journeys)[0]:
-        if any(s.id == trip.id for s in v.segments):
-            return v.id
+def find_journey(trips: list[Trip], links: Links, ts: int) -> JourneyView | None:
+    """The journey with a segment that contains `ts`, so ids stay valid when late data arrives."""
+    for chain in _chains(trips, links):
+        if len(chain) > 1 and any(s.start_ts <= ts <= s.end_ts for s in chain):
+            return JourneyView(chain)
     return None
 
 
-def join(conn: sqlite3.Connection, trips: list[Trip], id_a: str, id_b: str, now_ms: int) -> int:
+def journey_of(trip: Trip, links: Links, trips: list[Trip]) -> str | None:
+    view = find_journey(trips, links, trip.start_ts)
+    return None if view is None else view.id
+
+
+def _pair(trips: list[Trip], id_a: str, id_b: str) -> tuple[Trip, Trip]:
+    """The two trips, older first; ValueError unless known, different and consecutive."""
     by_id = {t.id: t for t in trips}
     if id_a not in by_id or id_b not in by_id:
         raise ValueError("unknown trip")
@@ -162,28 +181,32 @@ def join(conn: sqlite3.Connection, trips: list[Trip], id_a: str, id_b: str, now_
     a, b = sorted((by_id[id_a], by_id[id_b]), key=lambda t: t.start_ts)
     if any(a.start_ts < t.start_ts < b.start_ts for t in trips):
         raise ValueError("trips are not consecutive")
-    lo, hi = min(a.start_ts, b.start_ts), max(a.end_ts, b.end_ts)
+    return a, b
+
+
+def join(conn: sqlite3.Connection, trips: list[Trip], id_a: str, id_b: str, now_ms: int) -> int:
+    """Join the stop between two trips; returns the number of the resulting journey's id."""
+    a, b = _pair(trips, id_a, id_b)
     conn.execute("BEGIN IMMEDIATE")
     try:
-        overlapped = conn.execute(
-            "SELECT id, start_ts, end_ts FROM journeys WHERE start_ts <= ? AND end_ts >= ?", (hi, lo)
-        ).fetchall()
-        for jid, s, e in overlapped:
-            if s <= lo and e >= hi:
-                conn.execute("COMMIT")
-                return jid
-        for _, s, e in overlapped:
-            lo, hi = min(lo, s), max(hi, e)
-        conn.executemany("DELETE FROM journeys WHERE id = ?", [(r[0],) for r in overlapped])
-        rowid = conn.execute(
-            "INSERT INTO journeys(start_ts, end_ts, created_at) VALUES (?,?,?)", (lo, hi, now_ms)
-        ).lastrowid
+        conn.execute("DELETE FROM journey_cuts WHERE ts BETWEEN ? AND ?", (a.end_ts, b.start_ts))
+        links = load_links(conn)
+        if not _joined(a, b, links):  # over AUTO_JOIN_MS and no manual link yet
+            conn.execute("INSERT INTO journeys(start_ts, end_ts, created_at) VALUES (?,?,?)",
+                         (a.start_ts, b.end_ts, now_ms))
+            links = load_links(conn)
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
         raise
-    return rowid
+    return find_journey(trips, links, a.start_ts).segments[0].start_ts
 
 
-def separate(conn: sqlite3.Connection, journey_id: int) -> bool:
-    return conn.execute("DELETE FROM journeys WHERE id = ?", (journey_id,)).rowcount > 0
+def cut(conn: sqlite3.Connection, trips: list[Trip], id_a: str, id_b: str, now_ms: int) -> None:
+    """Separate the journey at the stop between two trips; a stop never gets two cuts."""
+    a, b = _pair(trips, id_a, id_b)
+    conn.execute(
+        "INSERT INTO journey_cuts(ts, created_at) SELECT ?, ?"
+        " WHERE NOT EXISTS (SELECT 1 FROM journey_cuts WHERE ts BETWEEN ? AND ?)",
+        ((a.end_ts + b.start_ts) // 2, now_ms, a.end_ts, b.start_ts),
+    )

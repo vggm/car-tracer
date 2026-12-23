@@ -45,10 +45,6 @@ export function postJSON(path, body) {
   return sendJSON("POST", path, body);
 }
 
-export async function deleteJSON(path) {
-  await sendJSON("DELETE", path);
-}
-
 // Una sola petición de avisos en vuelo a la vez (insignia y pantalla Avisos la comparten).
 let pendingAlerts = null;
 export function getAlerts() {

@@ -1,3 +1,5 @@
+import sqlite3
+
 from app.db import connect
 
 
@@ -6,7 +8,7 @@ def test_connect_is_idempotent(tmp_path):
     c1 = connect(p)
     c1.close()
     c2 = connect(p)
-    assert c2.execute("SELECT version FROM schema_version").fetchall() == [(3,)]
+    assert c2.execute("SELECT version FROM schema_version").fetchall() == [(4,)]
     assert c2.execute("SELECT count(*) FROM records").fetchone() == (0,)
 
 
@@ -33,11 +35,11 @@ def test_migration_adds_kind_to_old_database(tmp_path):
     assert c.execute("SELECT id, requested_at, kind FROM scan_requests").fetchall() == [
         ("old", 5, "read_dtc")
     ]
-    assert c.execute("SELECT version FROM schema_version").fetchall() == [(3,)]
+    assert c.execute("SELECT version FROM schema_version").fetchall() == [(4,)]
     c.close()
     c = connect(p)
     assert c.execute("SELECT count(*) FROM scan_requests").fetchone() == (1,)
-    assert c.execute("SELECT version FROM schema_version").fetchall() == [(3,)]
+    assert c.execute("SELECT version FROM schema_version").fetchall() == [(4,)]
     assert c.execute("SELECT count(*) FROM clear_confirmations").fetchone() == (0,)
 
 
@@ -62,3 +64,20 @@ def test_connect_writer_does_not_run_schema(tmp_path):
     assert c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert c.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
     assert isinstance(c, sqlite3.Connection)
+
+
+def test_migration_of_version_3_database_keeps_rows(tmp_path):
+    path = str(tmp_path / "v3.db")
+    old = sqlite3.connect(path)
+    old.executescript(
+        "CREATE TABLE journeys (id INTEGER PRIMARY KEY AUTOINCREMENT, start_ts INTEGER NOT NULL,"
+        " end_ts INTEGER NOT NULL, created_at INTEGER NOT NULL);"
+        "INSERT INTO journeys(start_ts, end_ts, created_at) VALUES (1, 2, 3);"
+        "CREATE TABLE schema_version (version INTEGER NOT NULL);"
+        "INSERT INTO schema_version VALUES (3);"
+    )
+    old.close()
+    c = connect(path)
+    assert c.execute("SELECT * FROM journeys").fetchall() == [(1, 1, 2, 3)]
+    assert c.execute("SELECT count(*) FROM journey_cuts").fetchone()[0] == 0
+    assert c.execute("SELECT version FROM schema_version").fetchall() == [(4,)]

@@ -1,4 +1,4 @@
-import { ApiError, getJSON, deleteJSON } from "./api.js";
+import { ApiError, getJSON, postJSON } from "./api.js";
 import { el, card, stat, emptyState, load } from "./ui.js";
 import { onThemeChange } from "./theme.js";
 import { addBasemap } from "./basemap.js";
@@ -97,22 +97,6 @@ export async function render(main, params, query) {
     if (!isJourney && t.journey_id) {
       headActions.append(el("a", { class: "journey-link", href: `#/viaje/${encodeURIComponent(t.journey_id)}` }, "Parte de un viaje ›"));
     }
-    if (isJourney) {
-      headActions.append(el("button", {
-        class: "btn", type: "button",
-        onclick: async () => {
-          if (!confirm("¿Separar este viaje en sus tramos?")) return;
-          try {
-            await deleteJSON(`/api/panel/journeys/${encodeURIComponent(id)}`);
-            location.hash = `#/trayectos/${monthOf(t.start_ts)}`;
-          } catch (e) {
-            console.error(e);
-            alert("No se pudo separar el viaje");
-          }
-        },
-      }, "Separar"));
-    }
-
     // Selección de tramo: null = todo el viaje, i = índice del tramo.
     let sel = null;
     let lines = [], casings = [], badges = [], arrows = [], ends = [], highlight = null;
@@ -358,6 +342,24 @@ export async function render(main, params, query) {
 
     showStats(model.top, { journey: isJourney });
     main.append(card(null, selHead, statsHost));
+
+    // Paradas del viaje: cada una se puede separar (se vuelve a unir desde la lista).
+    const cutAt = async (i) => {
+      if (!confirm("¿Separar el viaje en esta parada?")) return;
+      try {
+        await postJSON("/api/panel/cuts", { trip_ids: [segments[i].id, segments[i + 1].id] });
+        location.hash = `#/trayectos/${monthOf(t.start_ts)}`;
+      } catch (e) {
+        console.error(e);
+        alert("No se pudo separar el viaje");
+      }
+    };
+    if (stops.length) {
+      main.append(card(null, el("ul", { class: "trip-stops" }, stops.map((st, i) =>
+        el("li", {},
+          el("span", { class: "num" }, `Parada de ${dur(st.duration_ms)} · ${hhmm(st.start_ts)}–${hhmm(st.end_ts)}`),
+          el("a", { href: "#", class: "trip-join", onclick: (e) => { e.preventDefault(); cutAt(i); } }, "Separar aquí"))))));
+    }
     if (chipEls.length) {
       const q = parseInt(query && query.get("tramo"), 10);
       select(q >= 1 && q <= segments.length ? q - 1 : null);

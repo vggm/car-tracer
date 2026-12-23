@@ -9,9 +9,10 @@ from app.bot.telegram import TelegramError
 from app.location import car_status, format_status
 from app.scans import create_scan
 from app.route_map import render_route_png
-from app.journeys import find_journey, group_items, load_journeys, parse_journey_id
+from app.journeys import JourneyView, find_journey, group_items, load_links, parse_journey_id
+from app.trip_cache import TripCache
 from app.trip_text import format_journey_detail, format_trip_detail, format_trip_list, has_route, trip_list_keyboard
-from app.trips import PAGE_SIZE, get_trip, list_trips, parse_trip_ts, trips_overlapping
+from app.trips import PAGE_SIZE, get_trip, parse_trip_ts, range_trips
 from app.vehicle import format_estado
 
 log = logging.getLogger(__name__)
@@ -51,23 +52,16 @@ def _command(text: str) -> str:
     return word.split("@", 1)[0].lower()
 
 
-def _page_items(conn, before_ts):
+def _page_items(conn, trip_cache, before_ts):
     """One page of trips/journeys, newest first, and whether older ones exist."""
-    trips, more = list_trips(conn, before_ts=before_ts, limit=PAGE_SIZE + 2)
-    if not trips:
-        return [], False
-    journeys = load_journeys(conn)
-    oldest = trips[-1].start_ts
-    known = {t.id for t in trips}
-    for j in journeys:  # complete a journey cut by the page margin
-        if j.start_ts < oldest <= j.end_ts:
-            trips += [t for t in trips_overlapping(conn, j.start_ts, j.end_ts) if t.id not in known]
-    items = group_items(trips, journeys)
-    return items[:PAGE_SIZE], more or len(items) > PAGE_SIZE
+    items = group_items(trip_cache.all_trips(conn), load_links(conn))
+    if before_ts is not None:
+        items = [i for i in items if i.start_ts < before_ts]
+    return items[:PAGE_SIZE], len(items) > PAGE_SIZE
 
 
-def _send_trip_list(client, chat_id, conn, now_ms, tz, before_ts, empty_text) -> None:
-    items, has_more = _page_items(conn, before_ts)
+def _send_trip_list(client, chat_id, conn, trip_cache, now_ms, tz, before_ts, empty_text) -> None:
+    items, has_more = _page_items(conn, trip_cache, before_ts)
     if not items:
         client.send_message(chat_id, empty_text)
         return
@@ -100,20 +94,20 @@ def _send_detail(client, chat_id, text: str, points, fetch_tile) -> None:
         _send_trip_text(client, chat_id, text)
 
 
-def _send_journey(client, chat_id, conn, tz, journey_id: int, fetch_tile=None) -> None:
-    journeys = load_journeys(conn)
-    j = next((j for j in journeys if j.id == journey_id), None)
-    view = find_journey(trips_overlapping(conn, j.start_ts, j.end_ts), journeys, journey_id) if j else None
+def _send_journey(client, chat_id, conn, trip_cache, tz, ts: int, fetch_tile=None) -> None:
+    view = find_journey(trip_cache.all_trips(conn), load_links(conn), ts)
     if view is None:
         client.send_message(chat_id, "Ese trayecto ya no está disponible.")
         return
+    # the cached trips carry no GPS points
+    view = JourneyView(range_trips(conn, view.start_ts, view.end_ts))
     points = [p for s in view.segments for p in s.points]
     _send_detail(client, chat_id, format_journey_detail(view, tz, has_route(points)), points, fetch_tile)
 
 
-def _send_trip(client, chat_id, conn, tz, trip_id: str, fetch_tile=None) -> None:
+def _send_trip(client, chat_id, conn, trip_cache, tz, trip_id: str, fetch_tile=None) -> None:
     if trip_id.startswith("v") and (jid := parse_journey_id(trip_id)) is not None:
-        _send_journey(client, chat_id, conn, tz, jid, fetch_tile)
+        _send_journey(client, chat_id, conn, trip_cache, tz, jid, fetch_tile)
         return
     if parse_trip_ts(trip_id) is None:
         return  # malformed
@@ -170,7 +164,8 @@ def _confirm_clear(client, chat_id, conn, now_ms, cid: str) -> None:
     client.send_message(chat_id, "🗑️ Borrando…")
 
 
-def _handle_callback(query: dict, *, chat_id, client, conn, now_ms, tz, fetch_tile=None) -> None:
+def _handle_callback(query: dict, *, chat_id, client, conn, trip_cache, now_ms, tz,
+                     fetch_tile=None) -> None:
     message = query.get("message")
     chat = message.get("chat") if isinstance(message, dict) else None
     if not isinstance(chat, dict) or chat.get("id") != chat_id:
@@ -188,9 +183,9 @@ def _handle_callback(query: dict, *, chat_id, client, conn, now_ms, tz, fetch_ti
         return
     kind, _, arg = data.partition(":")
     if kind == "trip" and arg:
-        _send_trip(client, chat_id, conn, tz, arg, fetch_tile)
+        _send_trip(client, chat_id, conn, trip_cache, tz, arg, fetch_tile)
     elif kind == "trips" and arg.isdigit():
-        _send_trip_list(client, chat_id, conn, now_ms, tz, int(arg),
+        _send_trip_list(client, chat_id, conn, trip_cache, now_ms, tz, int(arg),
                         "No hay trayectos anteriores.")
     elif kind == "clear" and arg:
         _confirm_clear(client, chat_id, conn, now_ms, arg)
@@ -200,10 +195,12 @@ def _handle_callback(query: dict, *, chat_id, client, conn, now_ms, tz, fetch_ti
 
 
 def handle_update(update: dict, *, chat_id: int, client, conn, now_ms: int, tz: str,
-                  fetch_tile=None) -> None:
+                  fetch_tile=None, trip_cache: TripCache | None = None) -> None:
+    trip_cache = trip_cache or TripCache()
     if isinstance(update, dict) and isinstance(update.get("callback_query"), dict):
         _handle_callback(update["callback_query"], chat_id=chat_id, client=client,
-                         conn=conn, now_ms=now_ms, tz=tz, fetch_tile=fetch_tile)
+                         conn=conn, trip_cache=trip_cache, now_ms=now_ms, tz=tz,
+                         fetch_tile=fetch_tile)
         return
     message = update.get("message") if isinstance(update, dict) else None
     if not isinstance(message, dict):
@@ -219,7 +216,7 @@ def handle_update(update: dict, *, chat_id: int, client, conn, now_ms: int, tz: 
         if status.point is not None:
             client.send_location(chat_id, status.point.lat, status.point.lon)
     elif cmd == "/trayectos":
-        _send_trip_list(client, chat_id, conn, now_ms, tz, None, "Todavía no hay trayectos.")
+        _send_trip_list(client, chat_id, conn, trip_cache, now_ms, tz, None, "Todavía no hay trayectos.")
     elif cmd == "/estado":
         client.send_message(chat_id, format_estado(conn, now_ms, tz))
     elif cmd == "/averias":

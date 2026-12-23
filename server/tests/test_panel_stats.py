@@ -197,4 +197,13 @@ def test_with_gaps_same_day_and_midnight():
     assert [o["kind"] for o in out] == ["trip"] * 3
     assert out[0]["gap_before_ms"] is None  # b ends 12:10 UTC, c starts 00:30 Madrid next day
     assert out[1]["gap_before_ms"] == 3_000_000
+    assert out[1]["prev_id"] == a.id
     assert out[2]["gap_before_ms"] is None
+
+
+def test_with_gaps_across_midnight_up_to_the_auto_join_limit():
+    a = make_trip(utc(2026, 11, 10, 22), drive_ms=600_000)  # ends 23:10 Madrid
+    at_limit = make_trip(a.end_ts + 3 * 3_600_000, drive_ms=600_000)
+    over = make_trip(a.end_ts + 3 * 3_600_000 + 1, drive_ms=600_000)
+    assert stats.with_gaps([at_limit, a], TZ)[0]["gap_before_ms"] == 3 * 3_600_000
+    assert stats.with_gaps([over, a], TZ)[0]["gap_before_ms"] is None
