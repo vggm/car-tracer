@@ -18,6 +18,8 @@ data class Described(
     val warning: Boolean = false,
 )
 
+data class Health(val gps: Tone, val obd: Tone, val upload: Tone, val overall: Tone)
+
 object StatusText {
     private const val PLUGGED_HINT = "¿Está enchufado y con el contacto puesto?"
     private val HTTP_5XX = Regex("^http (5\\d\\d)$")
@@ -135,6 +137,19 @@ object StatusText {
         else -> Tone.WARN
     }
 
+    fun health(
+        running: Boolean,
+        fixUtcMs: Long?,
+        fixAgeMs: Long?,
+        obd: ObdState,
+        upload: UploadOutcome?,
+    ): Health {
+        val g = gpsTone(fixUtcMs, fixAgeMs)
+        val o = obdTone(obd)
+        val u = uploadTone(upload)
+        return Health(g, o, u, overall(running, g, o, u))
+    }
+
     fun overallLabel(t: Tone): String = when (t) {
         Tone.OK -> "Registrando"
         Tone.WARN -> "Con avisos"
@@ -162,6 +177,9 @@ object StatusText {
     fun integer(v: Double?): String = number(v, "#")
     fun grouped(v: Double?): String = number(v, "#,##0")
     fun decimal(v: Double?): String = number(v, "0.0")
+    fun axis(v: Double): String = number(v, "#,##0.#")
+
+    fun tripTime(ms: Long): String = "${ms / 3_600_000} h ${ms / 60_000 % 60} min"
 
     private fun number(v: Double?, pattern: String): String =
         if (v == null) "—" else DecimalFormat(pattern, DecimalFormatSymbols(es)).format(v)

@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import android.provider.Settings
 import androidx.lifecycle.Lifecycle
@@ -111,13 +112,14 @@ fun StatusScreen() {
     val obdWaiting = running && untilMs > 0
     val fixAge = fixElapsed?.let { nowElapsed - it }
     val gpsText = StatusText.gps(fix?.utcMs, fix?.accM?.toFloat(), fixAge)
-    val gpsTone = StatusText.gpsTone(fix?.utcMs, fixAge)
+    val health = StatusText.health(running, fix?.utcMs, fixAge, obd, upload?.second)
+    val gpsTone = health.gps
     val obdText = StatusText.obd(obd)
-    val obdTone = StatusText.obdTone(obd)
+    val obdTone = health.obd
     val nextAt = nextUploadAt
     val uploadText = upload?.let { (at, o) -> StatusText.upload(o, at) } ?: Described("Aún ninguna")
-    val uploadTone = StatusText.uploadTone(upload?.second)
-    val overall = StatusText.overall(running, gpsTone, obdTone, uploadTone)
+    val uploadTone = health.upload
+    val overall = health.overall
 
     val connected = obd is ObdState.Connected
     fun metric(key: String) = StatusText.obdValue(liveObd, connected, nowElapsed, key)
@@ -216,9 +218,9 @@ private fun Header(overall: Tone, session: Pair<String, Long>?) {
 }
 
 @Composable
-private fun Card(modifier: Modifier, content: @Composable () -> Unit) {
+private fun Card(modifier: Modifier, padding: Dp = 16.dp, content: @Composable () -> Unit) {
     Column(
-        modifier.background(Palette.Surface, RoundedCornerShape(14.dp)).padding(16.dp),
+        modifier.background(Palette.Surface, RoundedCornerShape(14.dp)).padding(padding),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) { content() }
 }
@@ -258,17 +260,17 @@ private fun StatusCard(
 }
 
 @Composable
-private fun MetricTile(label: String, value: String, unit: String, modifier: Modifier) {
-    Card(modifier) {
+internal fun MetricTile(label: String, value: String, unit: String, modifier: Modifier, compact: Boolean = false) {
+    Card(modifier, if (compact) 10.dp else 16.dp) {
         Text(label, style = MaterialTheme.typography.labelLarge, color = Palette.Muted)
         Text(
             buildAnnotatedString {
                 append(value)
-                if (value != "—") withStyle(SpanStyle(fontSize = 14.sp, color = Palette.Muted, fontWeight = FontWeight.Normal)) {
+                if (value != "—") withStyle(SpanStyle(fontSize = if (compact) 12.sp else 14.sp, color = Palette.Muted, fontWeight = FontWeight.Normal)) {
                     append(" $unit")
                 }
             },
-            fontSize = 30.sp,
+            fontSize = if (compact) 20.sp else 30.sp,
             fontWeight = FontWeight.Medium,
             color = Palette.Text,
         )

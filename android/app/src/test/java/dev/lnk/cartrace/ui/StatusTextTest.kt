@@ -208,4 +208,16 @@ class StatusTextTest {
         assertEquals("—", StatusText.grouped(null))
         assertEquals("—", StatusText.decimal(null))
     }
+
+    @Test fun healthDerivesEveryToneFromTheRawState() {
+        val h = StatusText.health(true, at, 1_000, ObdState.Connected("A6"), UploadOutcome.Idle)
+        assertEquals(Health(Tone.OK, Tone.OK, Tone.OK, Tone.OK), h)
+        val w = StatusText.health(true, null, null, ObdState.Connecting, null)
+        assertEquals(Health(Tone.IDLE, Tone.IDLE, Tone.IDLE, Tone.WARN), w)
+    }
+
+    @Test fun tripTimeInHoursAndMinutes() {
+        assertEquals("0 h 18 min", StatusText.tripTime(18 * 60_000L + 59_000))
+        assertEquals("2 h 5 min", StatusText.tripTime(125 * 60_000L))
+    }
 }
