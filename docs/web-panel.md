@@ -18,6 +18,8 @@ pmtiles extract https://build.protomaps.com/<YYYYMMDD>.pmtiles data/maps/spain.p
 
 Without the file, the panel uses OSM only. A «Protomaps / OSM» selector over the map remembers the chosen layer. The sun/moon button in the bar switches between light and dark theme (by default it follows the system) and remembers the choice.
 
+**Dragging the map:** maps are made with `createMap` (`js/basemap.js`), which paints one extra screen of lines on each side and loads tiles while the finger moves. Leaflet's defaults cut the lines at 10 % beyond the view and, on phones, load tiles only when the finger lifts.
+
 To try it locally with demo data:
 
 ```bash
@@ -32,7 +34,7 @@ The panel is then at `http://localhost:8000/`. To see the vector map locally add
 
 GrapheneOS does not install the site as an app, so `android/panel` is a minimal wrapper: a full-screen WebView with the panel. Links to other sites open in the browser. Without a connection to the panel it shows a notice with «Reintentar». Changes to the site arrive without rebuilding the APK.
 
-**Where the phone is.** The panel is plain HTTP, so the browser offers no geolocation; in a normal browser the location view has nothing extra. In the app, the view shows «Mostrar dónde estoy» until the location permission is granted and afterwards starts by itself. It shows the distance to the car, the walking time and an arrow that follows the phone's compass, and up to 2 km a blue dot with its accuracy circle and a dotted line to the car. While the car is moving there is no arrow nor walking time. If the car is parked and its last GPS point is over 2 minutes older than its last data, or worse than 30 m, the app says the position is approximate.
+**Where the phone is.** The panel is plain HTTP, so the browser offers no geolocation; in a normal browser the location view has nothing extra. In the app, the view shows «Mostrar dónde estoy» until the location permission is granted and afterwards starts by itself. It shows the distance to the car, the walking time and an arrow that follows the phone's compass, and up to 2 km a blue dot with its accuracy circle and a dotted line to the car. The dot glides from one position to the next. While the car is moving there is no arrow nor walking time, and the map follows the car until you touch it; opening the view again makes it follow once more. If the car is parked and its last GPS point is over 2 minutes older than its last data, or worse than 30 m, the app says the position is approximate.
 
 The position never leaves the phone: no request, URL, log or storage carries it. The app hands the page a message port with `WebView.postWebMessage`, which only delivers it to the panel's own origin, and runs location and compass only while the location view is on screen. The map is fitted with the car in the centre, so the tiles asked from the server depend on the distance to the phone, not on the direction.
 
