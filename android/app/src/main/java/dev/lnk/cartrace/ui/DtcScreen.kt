@@ -256,7 +256,7 @@ private fun ClearDialog(count: Int, enabled: Boolean, onDismiss: () -> Unit, onC
         title = { Text(if (count == 1) "¿Borrar la avería?" else "¿Borrar las $count averías?") },
         text = {
             Text(
-                "Se borran todas a la vez de la centralita. Antes se guarda una copia en el historial. " +
+                "Se borran todas a la vez de la centralita. Las que ves aquí quedan guardadas en el historial. " +
                     "Si el fallo sigue ahí, volverán a salir.",
                 color = Palette.Muted,
             )
