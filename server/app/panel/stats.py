@@ -3,13 +3,17 @@ import calendar
 import json
 import re
 import sqlite3
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app import dtc as dtc_mod
 from app.journeys import AUTO_JOIN_MS, Item, JourneyView
+from app.location import GpsPoint
 from app.smooth import smooth_track
 from app.trips import Trip, get_trip, range_trips
+
+Draw = Callable[[list[GpsPoint]], list[GpsPoint]]
 
 _MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
@@ -197,7 +201,7 @@ def _series(conn: sqlite3.Connection, trip: Trip) -> dict:
     }
 
 
-def trip_detail(conn: sqlite3.Connection, trip: Trip) -> dict:
+def trip_detail(conn: sqlite3.Connection, trip: Trip, draw: Draw = smooth_track) -> dict:
     return {
         **trip_summary(trip),
         "new_dtcs_desc": _described(trip.new_dtcs or []),
@@ -206,12 +210,14 @@ def trip_detail(conn: sqlite3.Connection, trip: Trip) -> dict:
         "coolant_max": _round(trip.coolant_max),
         "rpm_avg": _round(trip.rpm_avg),
         "rpm_max": _round(trip.rpm_max),
-        "points": [[round(p.lat, 6), round(p.lon, 6), p.ts] for p in smooth_track(trip.points)],
+        "points": [[round(p.lat, 6), round(p.lon, 6), p.ts] for p in draw(trip.points)],
         "series": _series(conn, trip),
     }
 
 
-def journey_detail(conn: sqlite3.Connection, view: JourneyView) -> dict | None:
+def journey_detail(
+    conn: sqlite3.Connection, view: JourneyView, draw: Draw = smooth_track
+) -> dict | None:
     """Detail of a journey; None if a segment can no longer be loaded."""
     segs = []
     for seg in view.segments:
@@ -223,7 +229,7 @@ def journey_detail(conn: sqlite3.Connection, view: JourneyView) -> dict | None:
         segs.append(full)
     seg_details = []
     for full in segs:
-        d = trip_detail(conn, full)
+        d = trip_detail(conn, full, draw)
         del d["series"]
         seg_details.append(d)
     series: dict[str, list] = {"ts": [], "speed_kmh": [], "rpm": [], "coolant_c": []}

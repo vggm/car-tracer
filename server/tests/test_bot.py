@@ -830,3 +830,19 @@ def test_route_image_gets_each_segment_smoothed(conn, monkeypatch, segments):
     assert len(raw) == segments
     expected = [p for points in raw for p in smooth_track(points)]
     assert drawn == [expected] and expected != [p for points in raw for p in points]
+
+
+@pytest.mark.parametrize("segments", [1, 2])
+def test_route_image_uses_the_injected_drawer_per_segment(conn, monkeypatch, segments):
+    from app.bot import commands
+
+    for k in range(segments):
+        zigzag_drive(conn, J0 + k * JGAP, north0=k * 600)
+    images = []
+    monkeypatch.setattr(commands, "render_route_png",
+                        lambda points, fetch: images.append(points) or b"png")
+    data = f"trip:v{J0}" if segments == 2 else f"trip:{J0}"
+    handle_update(cb(data), chat_id=CHAT, client=FakeClient(), conn=conn, now_ms=NOW,
+                  tz="Europe/Madrid", fetch_tile=grey_tile, draw_track=lambda p: p[:2])
+    raw = [t.points for t in range_trips(conn, 0, 10**13)]
+    assert images == [[p for points in raw for p in points[:2]]]

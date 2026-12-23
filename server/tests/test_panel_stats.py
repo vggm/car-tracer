@@ -244,3 +244,20 @@ def test_journey_stop_is_the_end_of_the_drawn_segment(tmp_path):
     stop = d["stops"][0]
     assert [stop["lat"], stop["lon"]] == d["segments"][0]["points"][-1][:2]
     assert d["km"] == stats.item_summary(view)["km"]
+
+
+def test_injected_drawer_is_used_per_segment(tmp_path):
+    conn = _conn(tmp_path)
+    noisy_drive(conn, 0)
+    noisy_drive(conn, 600_000, north0=600)
+    trips, _ = list_trips(conn)
+    drawn = []
+
+    def draw(points):
+        drawn.append(points)
+        return points[:2]
+
+    d = stats.journey_detail(conn, JourneyView(trips[::-1]), draw)
+    assert len(drawn) == 2
+    assert [len(s["points"]) for s in d["segments"]] == [2, 2]
+    assert [d["stops"][0]["lat"], d["stops"][0]["lon"]] == d["segments"][0]["points"][-1][:2]

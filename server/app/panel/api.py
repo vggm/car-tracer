@@ -100,7 +100,7 @@ def trip(request: Request, trip_id: str) -> dict:
         raise HTTPException(status_code=404, detail="trip not found")
     jid = journeys_mod.journey_of(
         found, journeys_mod.load_links(db), all_trips)
-    return {**stats.trip_detail(db, found), "journey_id": jid}
+    return {**stats.trip_detail(db, found, state.draw_track), "journey_id": jid}
 
 
 @router.get("/journeys/{jid}")
@@ -110,7 +110,7 @@ def journey(request: Request, jid: str) -> dict:
     n = journeys_mod.parse_journey_id(jid)
     view = None if n is None else journeys_mod.find_journey(
         state.trip_cache.all_trips(db), journeys_mod.load_links(db), n)
-    detail = None if view is None else stats.journey_detail(db, view)
+    detail = None if view is None else stats.journey_detail(db, view, state.draw_track)
     if detail is None:
         raise HTTPException(status_code=404, detail="journey not found")
     return detail

@@ -13,6 +13,7 @@ from app.bot.scan_watcher import run_watcher
 from app.bot.telegram import TelegramClient, TelegramError
 from app.config import Settings
 from app.db import connect
+from app.drawn_track import TrackDrawer
 from app.tiles import TileCache
 from app.trip_cache import TripCache
 
@@ -67,6 +68,11 @@ def main() -> int:
                     or Path(settings.db_path).parent / "tiles")
     tile_dir.mkdir(parents=True, exist_ok=True)
     tiles = TileCache(tile_dir, httpx.Client())
+    map_dir = Path(os.environ.get("CAR_TRACE_MAP_DIR")
+                   or Path(settings.db_path).parent / "maps")
+    track_dir = Path(os.environ.get("CAR_TRACE_TRACK_DIR")
+                     or Path(settings.db_path).parent / "tracks")
+    draw_track = TrackDrawer(map_dir / "spain.pmtiles", track_dir)
     try:
         client.set_my_commands([
             ("donde", "Dónde está el coche"),
@@ -84,7 +90,8 @@ def main() -> int:
     def handler(update):
         handle_update(update, chat_id=settings.chat_id, client=client, conn=conn,
                       now_ms=int(time.time() * 1000), tz=settings.tz,
-                      fetch_tile=tiles.fetch, trip_cache=trip_cache)
+                      fetch_tile=tiles.fetch, trip_cache=trip_cache,
+                      draw_track=draw_track)
 
     threading.Thread(target=run_watcher, daemon=True, name="scan-watcher",
                      args=(settings.db_path, client, settings.chat_id, settings.tz)).start()

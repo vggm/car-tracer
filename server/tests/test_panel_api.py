@@ -243,3 +243,18 @@ def test_overview_counts_items(client):
     assert body["months"][-1]["trips"] == 2
     assert sum(d["trips"] for d in body["days"]) == 2
     assert body["totals"]["drive_ms"] == 900_000
+
+
+def test_detail_endpoints_use_the_app_drawer_per_segment(client):
+    a, _, c = _three(client)
+    drawn = []
+
+    def draw(points):
+        drawn.append(points)
+        return points[:1]
+
+    client.app.state.draw_track = draw
+    assert len(client.get(f"/api/panel/trips/{c}").json()["points"]) == 1
+    body = client.get(f"/api/panel/journeys/v{a}").json()
+    assert [len(s["points"]) for s in body["segments"]] == [1, 1]
+    assert len(drawn) == 3
