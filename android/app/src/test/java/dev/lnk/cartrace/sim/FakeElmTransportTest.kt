@@ -10,6 +10,7 @@ import dev.lnk.cartrace.core.Session
 import dev.lnk.cartrace.obd.InitVariant
 import dev.lnk.cartrace.obd.ObdSource
 import dev.lnk.cartrace.obd.ObdState
+import dev.lnk.cartrace.obd.Pid
 import dev.lnk.cartrace.obd.variantFor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -43,6 +44,22 @@ class FakeElmTransportTest {
             assertTrue(connected.detail!!.endsWith(" var=$v"))
             job.cancel()
         }
+    }
+
+    @Test
+    fun advertisesAndAnswersMaf() = runTest {
+        val t = FakeElmTransport(nowMs = { 0L })
+        t.open()
+        assertTrue("0110" in ElmParser.supportedPids(listOf(t.command("0100"))))
+        assertTrue(ElmParser.value(Pid.MAF, t.command("0110"))!! > 0)
+    }
+
+    @Test
+    fun toleratesTheResponseCountSuffix() = runTest {
+        val t = FakeElmTransport(nowMs = { 0L })
+        t.open()
+        assertEquals(t.command("010C"), t.command("010C1"))
+        assertEquals(t.command("0110"), t.command("01101"))
     }
 
     @Test

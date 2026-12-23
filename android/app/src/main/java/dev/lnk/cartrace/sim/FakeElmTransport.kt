@@ -13,7 +13,9 @@ class FakeElmTransport(private val nowMs: () -> Long = System::currentTimeMillis
 
     override suspend fun command(cmd: String, timeoutMs: Long): String {
         val t = (nowMs() - t0) / 1000.0
-        val body = when (cmd.uppercase().replace(" ", "")) {
+        val sent = cmd.uppercase().replace(" ", "")
+        // A trailing expected-response count (010C1) changes nothing here.
+        val body = when (if (sent.length == 5 && sent.startsWith("01")) sent.dropLast(1) else sent) {
             "ATZ", "ATWS", "ATI" -> "ELM327 v1.5"
             "AT@1" -> "OBDII to RS232 Interpreter"
             "ATDP" -> "AUTO, ISO 15765-4 (CAN 11/500)"
@@ -21,7 +23,7 @@ class FakeElmTransport(private val nowMs: () -> Long = System::currentTimeMillis
             "ATFI" -> "BUS INIT: OK"
             "ATDPN" -> "A6"
             "ATRV" -> "%.1fV".format(Locale.US, 13.8 - 0.4 * (0.5 + 0.5 * sin(t / 120 * 2 * PI)))
-            "0100" -> "41 00 18 38 80 01"
+            "0100" -> "41 00 18 39 80 01"
             "0120" -> "41 20 00 00 00 01"
             "0140" -> "41 40 00 00 00 00"
             "03" -> "43 00 00 00 00 00 00"
@@ -35,6 +37,7 @@ class FakeElmTransport(private val nowMs: () -> Long = System::currentTimeMillis
             "010B" -> "41 0B " + hex1((35 + 20 * (0.5 + 0.5 * sin(t / 20 * 2 * PI))).toInt())
             "0104" -> "41 04 " + hex1((255 * (0.25 + 0.15 * sin(t / 15 * 2 * PI))).toInt())
             "0111" -> "41 11 " + hex1((255 * (0.15 + 0.1 * sin(t / 15 * 2 * PI))).toInt())
+            "0110" -> "41 10 " + hex2((100 * (12 + 8 * sin(t / 20 * 2 * PI))).toInt())
             "015E" -> "NO DATA"
             else -> if (cmd.startsWith("AT", ignoreCase = true)) "OK" else "?"
         }

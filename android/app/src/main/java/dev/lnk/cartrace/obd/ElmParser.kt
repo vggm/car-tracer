@@ -38,11 +38,12 @@ object ElmParser {
         null
     }
 
-    private val TWO_BYTE = setOf(Pid.RPM, Pid.FUEL_RATE)
+    private val TWO_BYTE = setOf(Pid.RPM, Pid.FUEL_RATE, Pid.MAF)
 
     private fun compute(pid: Pid, b: List<Int>): Double = when (pid) {
         Pid.RPM -> (256 * b[0] + b[1]) / 4.0
         Pid.FUEL_RATE -> (256 * b[0] + b[1]) / 20.0
+        Pid.MAF -> (256 * b[0] + b[1]) / 100.0
         Pid.SPEED, Pid.INTAKE -> b[0].toDouble()
         Pid.COOLANT -> b[0] - 40.0
         Pid.LOAD, Pid.THROTTLE -> b[0] * 100.0 / 255.0

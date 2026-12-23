@@ -17,6 +17,13 @@ class ElmParserTest {
         assertEquals(1.0, ElmParser.value(Pid.FUEL_RATE, "415E0014")!!, 0.001)
     }
 
+    @Test fun maf() {
+        assertEquals("0110", Pid.MAF.cmd)
+        assertEquals("maf_gps", Pid.MAF.key)
+        assertEquals(6.55, ElmParser.value(Pid.MAF, "41 10 02 8F")!!, 0.001)
+        assertNull(ElmParser.value(Pid.MAF, "41 10 02"))
+    }
+
     @Test fun supportedPids() {
         val s = ElmParser.supportedPids(listOf("41 00 BE 3E B8 13"))
         assertTrue("010C" in s)
