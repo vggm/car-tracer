@@ -1,5 +1,6 @@
 package dev.lnk.cartrace.service
 
+import dev.lnk.cartrace.dtc.DtcState
 import dev.lnk.cartrace.upload.UploadOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,6 +46,13 @@ class StatusRecordTest {
         assertEquals(5L, Status.nextUploadAtMs.value)
         Status.reset()
         assertEquals(null, Status.nextUploadAtMs.value)
+    }
+
+    @Test fun dtcStateIsUpdatedAndReset() {
+        Status.updateDtc { it.requested("x", clear = false, nowMs = 1L) }
+        assertEquals("x", Status.dtc.value.request?.id)
+        Status.reset()
+        assertEquals(DtcState(), Status.dtc.value)
     }
 
     @Test fun liveObdMergesValuesAndResets() {

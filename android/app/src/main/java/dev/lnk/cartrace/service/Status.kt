@@ -1,5 +1,6 @@
 package dev.lnk.cartrace.service
 
+import dev.lnk.cartrace.dtc.DtcState
 import dev.lnk.cartrace.gps.GpsFix
 import dev.lnk.cartrace.obd.ObdState
 import dev.lnk.cartrace.ui.Formatters
@@ -52,6 +53,10 @@ object Status {
 
     val liveObd: StateFlow<LiveObd?> = _liveObd.asStateFlow()
 
+    private val _dtc = MutableStateFlow(DtcState())
+    val dtc: StateFlow<DtcState> = _dtc.asStateFlow()
+    fun updateDtc(change: (DtcState) -> DtcState) { _dtc.update(change) }
+
     fun setServiceRunning(v: Boolean) { _serviceRunning.value = v }
     fun setObd(v: ObdState) { _obd.value = v }
     fun setLastFix(v: GpsFix, elapsedMs: Long) {
@@ -93,5 +98,6 @@ object Status {
         _nextUploadAtMs.value = null
         _obdLog.value = emptyList()
         _liveObd.value = null
+        _dtc.value = DtcState()
     }
 }
