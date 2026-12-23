@@ -44,7 +44,7 @@ The reasoning behind each choice, and the options discarded, are in [03 · Archi
 | Data contract tablet → server | Done ([`docs/contract/ingest-v1.md`](docs/contract/ingest-v1.md)) |
 | Ingest server (FastAPI + SQLite) | Done and deployed |
 | Telegram bot (`/donde`, `/trayectos`, `/estado`, `/averias`, `/escanear`, `/borrar_averias`) | Done and deployed |
-| Android app (GPS, ELM327, queue, upload, simulated mode) | Done; starting by itself after the head unit sleeps is still open |
+| Android app (GPS, ELM327, queue, upload, live gauges and charts, fault codes, simulated mode) | Done; it starts by itself after the head unit sleeps |
 | Test in the car with the real ELM327 | Done |
 | Web panel with map, trips, charts, location, fault codes and warnings | Done |
 | Push alerts on Telegram and maintenance reminders | Pending |
