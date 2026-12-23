@@ -33,7 +33,7 @@ sealed interface ObdState {
 /**
  * Reads an ELM327 forever: connect, init, read supported PIDs and DTCs, then poll.
  * Never returns until cancelled; every failure becomes a Retrying state with backoff.
- * [nowMs] is a monotonic ms clock used for the 3 s / 60 s cadences (virtual time in tests).
+ * [nowMs] is a monotonic ms clock used for the 3 s / 15 s / 60 s cadences (virtual time in tests).
  */
 class ObdSource(
     private val transportFactory: () -> ElmTransport,
@@ -41,7 +41,8 @@ class ObdSource(
     private val emit: suspend (Record, Stamp) -> Unit,
     private val sessionProvider: () -> Session,
     private val nowMs: () -> Long = { clocks.elapsedMs() },
-    private val cycleDelayMs: Long = 100,
+    /** Pause between poll steps: just enough to stay cancellable over a transport that never suspends. */
+    private val cycleDelayMs: Long = 1,
     private val protocolStore: ProtocolStore = NoProtocolStore,
     private val adapterAddress: String = "",
     private val protocolPreference: String = "0",
@@ -51,6 +52,8 @@ class ObdSource(
     private val delayFn: suspend (Long) -> Unit = { delay(it) },
     /** ATPPS (long output) is probed once per service start: the service shares this flag. */
     private val probeOnce: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(false),
+    /** Every reading as soon as it arrives, ahead of the record that will carry it. */
+    private val onLive: (Map<String, Double>) -> Unit = {},
 ) {
     private val _state = MutableStateFlow<ObdState>(ObdState.Connecting)
     val state: StateFlow<ObdState> = _state
@@ -481,29 +484,111 @@ class ObdSource(
     private fun isFailure(raw: String) =
         ElmParser.isError(raw) && ElmParser.clean(raw).none { it.contains("NODATA") }
 
+    /** Set once the adapter refuses the expected-response count: this instance never sends it again. */
+    private var countRefused = false
+
+    /** Told how many responses to expect, ELM327 answers without waiting out its own timeout. Tried on rpm. */
+    private suspend fun tryCountSuffix(t: ElmTransport) {
+        if (countRefused) return
+        countRefused = try {
+            ElmParser.value(Pid.RPM, t.command(Pid.RPM.cmd + ONE_RESPONSE)) == null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            true // a closed socket surfaces on the next plain command
+        }
+    }
+
+    /**
+     * One poll request. While [onTrial] a counted request that drops the link or gets an unreadable answer
+     * (NO DATA aside) also turns the count off, so a clone that only passes the first try recovers.
+     */
+    private suspend fun read(t: ElmTransport, pid: Pid, onTrial: Boolean): Double? {
+        val counted = !countRefused
+        val raw = try {
+            t.command(if (counted) pid.cmd + ONE_RESPONSE else pid.cmd)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (counted && onTrial) countRefused = true
+            throw e
+        }
+        val value = ElmParser.value(pid, raw)
+        if (value == null && counted && onTrial && ElmParser.clean(raw).none { it.contains("NODATA") }) {
+            countRefused = true
+        }
+        return value
+    }
+
+    /** Each step reads rpm, speed and one slower PID; a record with the latest values goes out every 3 s. */
     private suspend fun poll(t: ElmTransport) {
-        val pids = Pid.entries.filter { it.cmd in supported }
-        val fresh = linkedMapOf<String, Double>()
+        val fast = FAST_PIDS.filter { it.cmd in supported }
+        val slow = SLOW_PIDS.filter { it.cmd in supported }
+        val latest = linkedMapOf<String, Double>()
         var lastEmit = nowMs()
         var lastVoltage = Long.MIN_VALUE
+        var lastCoolant = Long.MIN_VALUE
+        var slowIdx = 0
+        val stepTimes = mutableListOf<Long>()
+        tryCountSuffix(t)
+
+        suspend fun sample(pid: Pid) {
+            val v = read(t, pid, onTrial = stepTimes.size < DIAG_STEPS)
+            if (v != null) {
+                latest[pid.key] = v
+                publish(pid.key, v)
+            } else if (pid !in fast) {
+                latest.remove(pid.key)
+            }
+        }
+
         while (true) {
             runPendingScans(t)
-            for (pid in pids) {
-                val v = ElmParser.value(pid, t.command(pid.cmd)) ?: continue
-                fresh[pid.key] = v
+            val start = nowMs()
+            for (pid in fast) sample(pid)
+            val coolantDue = lastCoolant == Long.MIN_VALUE || start - lastCoolant >= COOLANT_EVERY_MS
+            if (coolantDue && Pid.COOLANT.cmd in supported) {
+                lastCoolant = start
+                sample(Pid.COOLANT)
+            } else if (slow.isNotEmpty()) {
+                sample(slow[slowIdx++ % slow.size])
+            }
+            if (stepTimes.size < DIAG_STEPS) {
+                stepTimes += nowMs() - start
+                if (stepTimes.size == DIAG_STEPS) sendStepTime(stepTimes)
             }
             val now = nowMs()
             if (lastVoltage == Long.MIN_VALUE || now - lastVoltage >= VOLTAGE_EVERY_MS) {
                 lastVoltage = now
-                ElmParser.voltage(t.command("ATRV"))?.let { fresh["voltage_v"] = it }
+                ElmParser.voltage(t.command("ATRV"))?.let {
+                    latest["voltage_v"] = it
+                    publish("voltage_v", it)
+                }
             }
-            if (now - lastEmit >= EMIT_EVERY_MS && fresh.isNotEmpty()) {
+            if (now - lastEmit >= EMIT_EVERY_MS && latest.isNotEmpty()) {
                 lastEmit = now
                 val s = sessionProvider()
-                safeEmit(ObdRecord(newId(), s.id, s.nextSeq(), 0, fresh.toMap()))
-                fresh.clear()
+                safeEmit(ObdRecord(newId(), s.id, s.nextSeq(), 0, latest.toMap()))
+                // rpm, speed and voltage go out once per reading; the slower values repeat until replaced
+                fast.forEach { latest.remove(it.key) }
+                latest.remove("voltage_v")
             }
             delay(cycleDelayMs)
+        }
+    }
+
+    private suspend fun sendStepTime(stepTimes: List<Long>) {
+        val sorted = stepTimes.sorted()
+        val median = (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2
+        send(Events.DIAG, "obd.poll count=${if (countRefused) "off" else "on"} step_ms=$median")
+    }
+
+    /** A failing listener must not look like a link loss. */
+    private fun publish(key: String, value: Double) {
+        try {
+            onLive(mapOf(key to value))
+        } catch (e: Exception) {
+            runCatching { Log.w("ObdSource", "live callback failed", e) }
         }
     }
 
@@ -529,6 +614,11 @@ class ObdSource(
         val BACKOFF_MS = longArrayOf(5_000, 10_000, 20_000, 40_000, 80_000, 120_000)
         const val EMIT_EVERY_MS = 3_000L
         const val VOLTAGE_EVERY_MS = 60_000L
+        const val COOLANT_EVERY_MS = 15_000L
+        const val DIAG_STEPS = 20
+        const val ONE_RESPONSE = "1"
+        val FAST_PIDS = listOf(Pid.RPM, Pid.SPEED)
+        val SLOW_PIDS = listOf(Pid.LOAD, Pid.INTAKE, Pid.MAF, Pid.THROTTLE, Pid.FUEL_RATE)
         const val UNABLE_LIMIT = 3
         const val LONG_TIMEOUT = 10_000L
         const val FIRST_PID_TIMEOUT = 30_000L
