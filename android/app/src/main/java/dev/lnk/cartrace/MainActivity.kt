@@ -57,10 +57,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import dev.lnk.cartrace.service.AppGraph
 import dev.lnk.cartrace.service.WakeListener
 import dev.lnk.cartrace.service.TelemetryService
+import dev.lnk.cartrace.ui.DtcScreen
+import dev.lnk.cartrace.ui.LiveScreen
 import dev.lnk.cartrace.ui.OnboardingScreen
 import dev.lnk.cartrace.ui.OnboardingStep
 import dev.lnk.cartrace.ui.Permissions
+import dev.lnk.cartrace.ui.Screen
 import dev.lnk.cartrace.ui.SettingsScreen
+import dev.lnk.cartrace.ui.StartRule
+import dev.lnk.cartrace.ui.StartScreenEffect
 import dev.lnk.cartrace.ui.StatusScreen
 import dev.lnk.cartrace.ui.theme.CarTraceTheme
 import dev.lnk.cartrace.ui.theme.Palette
@@ -213,7 +218,14 @@ private fun Context.findActivity(): Activity? {
 
 @Composable
 private fun Tabs() {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var screen by rememberSaveable { mutableStateOf(Screen.STATUS) }
+    var charts by rememberSaveable { mutableStateOf(false) }
+    val rule = rememberSaveable(saver = StartRule.Saver) { StartRule() }
+    StartScreenEffect(rule, { screen }, { screen = it })
+    fun open(s: Screen) {
+        rule.cancel()
+        screen = s
+    }
     Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         NavigationRail(
             containerColor = Palette.Surface,
@@ -231,12 +243,19 @@ private fun Tabs() {
             },
         ) {
             Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
-                RailItem(tab == 0, { tab = 0 }, R.drawable.ic_nav_status, "Estado")
-                RailItem(tab == 1, { tab = 1 }, R.drawable.ic_nav_settings, "Ajustes")
+                RailItem(screen == Screen.LIVE, { open(Screen.LIVE) }, R.drawable.ic_nav_live, "En marcha")
+                RailItem(screen == Screen.DTC, { open(Screen.DTC) }, R.drawable.ic_nav_dtc, "Averías")
+                RailItem(screen == Screen.STATUS, { open(Screen.STATUS) }, R.drawable.ic_nav_status, "Estado")
+                RailItem(screen == Screen.SETTINGS, { open(Screen.SETTINGS) }, R.drawable.ic_nav_settings, "Ajustes")
             }
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            if (tab == 0) StatusScreen() else SettingsScreen()
+            when (screen) {
+                Screen.LIVE -> LiveScreen(charts) { charts = !charts }
+                Screen.DTC -> DtcScreen()
+                Screen.STATUS -> StatusScreen()
+                Screen.SETTINGS -> SettingsScreen()
+            }
         }
     }
 }
