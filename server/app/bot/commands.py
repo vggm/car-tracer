@@ -95,20 +95,22 @@ def _send_detail(client, chat_id, text: str, points, fetch_tile) -> None:
         _send_trip_text(client, chat_id, text)
 
 
-def _send_journey(client, chat_id, conn, trip_cache, tz, ts: int, fetch_tile=None) -> None:
+def _send_journey(client, chat_id, conn, trip_cache, tz, ts: int, fetch_tile=None,
+                  draw_track=smooth_track) -> None:
     view = find_journey(trip_cache.all_trips(conn), load_links(conn), ts)
     if view is None:
         client.send_message(chat_id, "Ese trayecto ya no está disponible.")
         return
     # the cached trips carry no GPS points
     view = JourneyView(range_trips(conn, view.start_ts, view.end_ts))
-    points = [p for s in view.segments for p in smooth_track(s.points)]
+    points = [p for s in view.segments for p in draw_track(s.points)]
     _send_detail(client, chat_id, format_journey_detail(view, tz, has_route(points)), points, fetch_tile)
 
 
-def _send_trip(client, chat_id, conn, trip_cache, tz, trip_id: str, fetch_tile=None) -> None:
+def _send_trip(client, chat_id, conn, trip_cache, tz, trip_id: str, fetch_tile=None,
+               draw_track=smooth_track) -> None:
     if trip_id.startswith("v") and (jid := parse_journey_id(trip_id)) is not None:
-        _send_journey(client, chat_id, conn, trip_cache, tz, jid, fetch_tile)
+        _send_journey(client, chat_id, conn, trip_cache, tz, jid, fetch_tile, draw_track)
         return
     if parse_trip_ts(trip_id) is None:
         return  # malformed
@@ -116,7 +118,7 @@ def _send_trip(client, chat_id, conn, trip_cache, tz, trip_id: str, fetch_tile=N
     if trip is None:
         client.send_message(chat_id, "Ese trayecto ya no está disponible.")
         return
-    points = smooth_track(trip.points)
+    points = draw_track(trip.points)
     route = has_route(points)
     _send_detail(client, chat_id, format_trip_detail(trip, tz, route), points, fetch_tile)
 
@@ -167,7 +169,7 @@ def _confirm_clear(client, chat_id, conn, now_ms, cid: str) -> None:
 
 
 def _handle_callback(query: dict, *, chat_id, client, conn, trip_cache, now_ms, tz,
-                     fetch_tile=None) -> None:
+                     fetch_tile=None, draw_track=smooth_track) -> None:
     message = query.get("message")
     chat = message.get("chat") if isinstance(message, dict) else None
     if not isinstance(chat, dict) or chat.get("id") != chat_id:
@@ -185,7 +187,7 @@ def _handle_callback(query: dict, *, chat_id, client, conn, trip_cache, now_ms, 
         return
     kind, _, arg = data.partition(":")
     if kind == "trip" and arg:
-        _send_trip(client, chat_id, conn, trip_cache, tz, arg, fetch_tile)
+        _send_trip(client, chat_id, conn, trip_cache, tz, arg, fetch_tile, draw_track)
     elif kind == "trips" and arg.isdigit():
         _send_trip_list(client, chat_id, conn, trip_cache, now_ms, tz, int(arg),
                         "No hay trayectos anteriores.")
@@ -197,12 +199,13 @@ def _handle_callback(query: dict, *, chat_id, client, conn, trip_cache, now_ms, 
 
 
 def handle_update(update: dict, *, chat_id: int, client, conn, now_ms: int, tz: str,
-                  fetch_tile=None, trip_cache: TripCache | None = None) -> None:
+                  fetch_tile=None, trip_cache: TripCache | None = None,
+                  draw_track=smooth_track) -> None:
     trip_cache = trip_cache or TripCache()
     if isinstance(update, dict) and isinstance(update.get("callback_query"), dict):
         _handle_callback(update["callback_query"], chat_id=chat_id, client=client,
                          conn=conn, trip_cache=trip_cache, now_ms=now_ms, tz=tz,
-                         fetch_tile=fetch_tile)
+                         fetch_tile=fetch_tile, draw_track=draw_track)
         return
     message = update.get("message") if isinstance(update, dict) else None
     if not isinstance(message, dict):

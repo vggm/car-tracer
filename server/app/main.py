@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings
 from app.db import ThreadLocalConnections, connect
+from app.drawn_track import TrackDrawer
 from app.funnel_guard import FunnelGuardMiddleware
 from app.ingest import router
 from app.panel import api as panel_api
@@ -80,6 +81,9 @@ def create_app(
     app.include_router(tiles_router(TileCache(tile_dir, http or httpx.Client())))
     map_dir = Path(os.environ.get("CAR_TRACE_MAP_DIR")
                    or Path(settings.db_path).parent / "maps")
+    track_dir = Path(os.environ.get("CAR_TRACE_TRACK_DIR")
+                     or Path(settings.db_path).parent / "tracks")
+    app.state.draw_track = TrackDrawer(map_dir / "spain.pmtiles", track_dir)
     app.mount("/maps", _OptionalDirStaticFiles(directory=map_dir, check_dir=False), name="maps")
     app.mount("/static", _NoCacheStaticFiles(directory=WEB_DIR), name="static")
 
