@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isLive, stateLabel, directionsUrl, subtitle, agoText } from "../../app/web/js/locationlogic.js";
+import {
+  isLive, stateLabel, directionsUrl, subtitle, agoText,
+  distanceM, bearingDeg, turnTo, phoneInfo, boundsAround, approxText,
+} from "../../app/web/js/locationlogic.js";
 
 test("isLive", () => {
   for (const s of ["moving", "idle", "engine_off", "stopped"]) assert.equal(isLive(s), true, s);
@@ -45,4 +48,82 @@ test("subtitle", () => {
   assert.match(subtitle({ state: "no_signal", last_ts: now - 3600_000 }, now), /^Desde las \d\d:\d\d · iba en marcha$/);
   assert.equal(subtitle({ state: "no_data", last_ts: null }, now), "");
   assert.equal(subtitle({ state: "parked", last_ts: null }, now), "");
+});
+
+// Invented coordinates.
+const CAR = { lat: 10, lon: 20 };
+
+test("distanceM", () => {
+  assert.equal(distanceM(CAR, CAR), 0);
+  assert.ok(Math.abs(distanceM(CAR, { lat: 10.001, lon: 20 }) - 111.2) < 0.1);
+});
+
+test("bearingDeg: 0 is north, clockwise", () => {
+  assert.ok(Math.abs(bearingDeg(CAR, { lat: 10.001, lon: 20 })) < 0.01);
+  assert.ok(Math.abs(bearingDeg(CAR, { lat: 10, lon: 20.001 }) - 90) < 0.01);
+  assert.ok(Math.abs(bearingDeg(CAR, { lat: 9.999, lon: 20 }) - 180) < 0.01);
+  assert.ok(Math.abs(bearingDeg(CAR, { lat: 10, lon: 19.999 }) - 270) < 0.01);
+});
+
+test("turnTo takes the short way round", () => {
+  assert.equal(turnTo(350, 10), 370);
+  assert.equal(turnTo(10, 350), -10);
+  assert.equal(turnTo(370, 20), 380);
+  assert.equal(turnTo(null, 270), -90);
+});
+
+test("phoneInfo texts", () => {
+  const far = (distance, extra = {}) => phoneInfo({ distance, acc: 5, heading: 0, moving: false, ...extra });
+  assert.equal(far(140).title, "A 140 m del coche");
+  assert.equal(far(140).sub, "2 min andando · sigue la flecha");
+  assert.equal(far(20).sub, "1 min andando · sigue la flecha");
+  assert.equal(far(999.4).title, "A 999 m del coche");
+  assert.equal(far(999.6).title, "A 1,0 km del coche");
+  assert.equal(far(1240).title, "A 1,2 km del coche");
+  assert.equal(far(140, { heading: null }).sub, "2 min andando");
+});
+
+test("phoneInfo next to the car", () => {
+  const at = (distance, acc) => phoneInfo({ distance, acc, heading: 0, moving: false });
+  assert.equal(at(15, 5).title, "Estás junto al coche");
+  assert.equal(at(15, 5).sub, "");
+  assert.equal(at(16, 5).near, false);
+  assert.equal(at(25, 30).near, true);
+  assert.equal(at(31, 30).near, false);
+  assert.equal(at(25, 31).near, false); // too vague to say so
+  assert.equal(at(15, 200).near, true);
+});
+
+test("phoneInfo arrow, line and map", () => {
+  const base = { distance: 140, acc: 5, heading: 30, moving: false };
+  const on = phoneInfo(base);
+  assert.deepEqual([on.arrow, on.line, on.map], [true, true, true]);
+  assert.equal(phoneInfo({ ...base, heading: null }).arrow, false);
+  assert.equal(phoneInfo({ ...base, distance: 10 }).line, false);
+
+  const limit = phoneInfo({ ...base, distance: 2000 });
+  assert.equal(limit.map, true);
+  const beyond = phoneInfo({ ...base, distance: 2001 });
+  assert.deepEqual([beyond.arrow, beyond.line, beyond.map, beyond.sub], [false, false, false, ""]);
+  assert.equal(beyond.title, "A 2,0 km del coche");
+
+  const moving = phoneInfo({ ...base, moving: true });
+  assert.deepEqual([moving.arrow, moving.line, moving.map, moving.sub], [false, false, true, ""]);
+});
+
+test("boundsAround keeps the car in the centre, so the view does not give away the phone's direction", () => {
+  const phone = { lat: 10.001, lon: 19.998 };
+  const [[s, w], [n, e]] = boundsAround(CAR, phone);
+  assert.ok(Math.abs((s + n) / 2 - CAR.lat) < 1e-9 && Math.abs((w + e) / 2 - CAR.lon) < 1e-9);
+  assert.ok(s <= phone.lat && phone.lat <= n && w <= phone.lon && phone.lon <= e);
+});
+
+test("approxText: only when parked with a stale or vague point", () => {
+  const last = Date.parse("2026-01-15T12:00:00Z");
+  const d = (state, age, acc) => ({ state, last_ts: last, point: { ts: last - age, acc_m: acc } });
+  assert.equal(approxText(d("parked", 120_000, 30)), "");
+  assert.match(approxText(d("parked", 120_001, 5)), /^Posición aproximada: última señal GPS a las \d\d:\d\d$/);
+  assert.notEqual(approxText(d("parked", 0, 31)), "");
+  assert.equal(approxText(d("moving", 600_000, 45)), "");
+  assert.equal(approxText({ state: "parked", last_ts: last, point: null }), "");
 });

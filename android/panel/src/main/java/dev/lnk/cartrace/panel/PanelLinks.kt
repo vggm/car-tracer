@@ -15,6 +15,9 @@ object PanelLinks {
         return target == panel
     }
 
+    /** "scheme://host:port" of [url], or null when it has no such origin. */
+    fun originOf(url: String): String? = origin(url)?.let { (scheme, host, port) -> "$scheme://$host:$port" }
+
     private fun origin(url: String): Triple<String, String, Int>? = try {
         val uri = URI(url)
         val scheme = uri.scheme?.lowercase()
