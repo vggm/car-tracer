@@ -26,6 +26,7 @@ import dev.lnk.cartrace.contract.Events
 import dev.lnk.cartrace.contract.GpsRecord
 import dev.lnk.cartrace.contract.HealthRecord
 import dev.lnk.cartrace.contract.ObdRecord
+import dev.lnk.cartrace.contract.Record
 import dev.lnk.cartrace.diag.Diagnostics
 import dev.lnk.cartrace.diag.HealthProbe
 import dev.lnk.cartrace.diag.PrefsPendingDiagStore
@@ -249,6 +250,8 @@ class TelemetryService : Service() {
                 when (it) {
                     Controls.Command.RECONNECT_OBD -> currentObd?.retryNow()
                     Controls.Command.RETRY_UPLOAD -> uploadLoop?.resetBackoff()
+                    is Controls.Command.ReadDtc -> requestDtc(it.id, clear = false)
+                    is Controls.Command.ClearDtc -> requestDtc(it.id, clear = true)
                 }
             }
         }
@@ -398,21 +401,23 @@ class TelemetryService : Service() {
     }
 
     private fun handleCommands(commands: List<Command>) {
-        val s = scope ?: return
         for (c in commands) {
-            val clear = when (c.type) {
-                "read_dtc" -> false
-                "clear_dtc" -> true
-                else -> continue
+            when (c.type) {
+                "read_dtc" -> requestDtc(c.id, clear = false)
+                "clear_dtc" -> requestDtc(c.id, clear = true)
             }
-            s.launch {
-                safely("${c.type} request") {
-                    val obd = currentObd
-                    when {
-                        obd == null -> failDtcRequest(c.id, if (clear) Events.DTC_CLEAR_FAILED else Events.DTC_SCAN_FAILED)
-                        clear -> obd.requestDtcClear(c.id)
-                        else -> obd.requestDtcScan(c.id)
-                    }
+        }
+    }
+
+    /** A read or clear asked by the server or by the "Averías" screen: both end up in [ObdSource]. */
+    private fun requestDtc(id: String, clear: Boolean) {
+        scope?.launch {
+            safely(if (clear) "clear_dtc request" else "read_dtc request") {
+                val obd = currentObd
+                when {
+                    obd == null -> failDtcRequest(id, if (clear) Events.DTC_CLEAR_FAILED else Events.DTC_SCAN_FAILED)
+                    clear -> obd.requestDtcClear(id)
+                    else -> obd.requestDtcScan(id)
                 }
             }
         }
@@ -463,6 +468,7 @@ class TelemetryService : Service() {
                 },
                 clocks = graph.clocks,
                 emit = { record, stamp ->
+                    noteDtc(record) // before the queue: a disk failure must not hide the outcome
                     graph.queue.add(record, stamp)
                     if (record is ObdRecord && record.values.keys.any { it != "voltage_v" }) {
                         mark(record.session_id, Milestone.OBD)
@@ -586,7 +592,13 @@ class TelemetryService : Service() {
 
     private suspend fun emitEvent(sess: Session, event: String, detail: String?) {
         val stamp: Stamp = graph.clocks.stamp()
-        graph.queue.add(EventRecord(UUID.randomUUID().toString(), sess.id, sess.nextSeq(), 0, event, detail), stamp)
+        val record = EventRecord(UUID.randomUUID().toString(), sess.id, sess.nextSeq(), 0, event, detail)
+        noteDtc(record)
+        graph.queue.add(record, stamp)
+    }
+
+    private fun noteDtc(record: Record) {
+        Status.updateDtc { it.onRecord(record, System.currentTimeMillis()) }
     }
 
     private fun createChannel() {
