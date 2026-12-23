@@ -8,6 +8,7 @@ import pytest
 
 from app.bot import __main__ as botmain
 from app.bot.commands import handle_update
+from app.smooth import smooth_track
 from app.trip_cache import TripCache
 from app.trips import range_trips
 from app.bot.telegram import TelegramClient
@@ -799,3 +800,33 @@ def test_journey_detail_includes_late_records(conn):
     run(cb(f"trip:{jid}"), conn, c, trip_cache=cache)
     km = f"{(a.distance_m + full_b.distance_m) / 1000:.1f}".replace(".", ",")
     assert km in c.calls[1][2], c.calls[1][2]
+
+
+def zigzag_drive(conn, start_ts, north0=0.0):
+    """Northbound drive in central Madrid with a zigzag of 10 m to each side."""
+    for i in range(20):
+        ts = start_ts + i * 3000
+        conn.execute(
+            "INSERT INTO records(id, device_id, session_id, seq, ts, type, data, received_at)"
+            " VALUES (?,?,?,?,?,?,?,?)",
+            (f"z-{ts}", "d", "s1", i, ts, "gps",
+             json.dumps({"lat": 40.4168 + (north0 + 30 * i) / 111_195.0,
+                         "lon": -3.7038 + (10 if i % 2 else -10) / 85_000,
+                         "acc_m": 10.0, "speed_mps": 10.0, "bearing": 0.0}), ts))
+
+
+@pytest.mark.parametrize("segments", [1, 2])
+def test_route_image_gets_each_segment_smoothed(conn, monkeypatch, segments):
+    from app.bot import commands
+
+    for k in range(segments):
+        zigzag_drive(conn, J0 + k * JGAP, north0=k * 600)
+    drawn = []
+    monkeypatch.setattr(commands, "render_route_png",
+                        lambda points, fetch: drawn.append(points) or b"png")
+    data = f"trip:v{J0}" if segments == 2 else f"trip:{J0}"
+    run(cb(data), conn, FakeClient(), fetch_tile=grey_tile)
+    raw = [t.points for t in range_trips(conn, 0, 10**13)]
+    assert len(raw) == segments
+    expected = [p for points in raw for p in smooth_track(points)]
+    assert drawn == [expected] and expected != [p for points in raw for p in points]

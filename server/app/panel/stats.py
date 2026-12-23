@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from app import dtc as dtc_mod
 from app.journeys import AUTO_JOIN_MS, Item, JourneyView
+from app.smooth import smooth_track
 from app.trips import Trip, get_trip, range_trips
 
 _MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -205,7 +206,7 @@ def trip_detail(conn: sqlite3.Connection, trip: Trip) -> dict:
         "coolant_max": _round(trip.coolant_max),
         "rpm_avg": _round(trip.rpm_avg),
         "rpm_max": _round(trip.rpm_max),
-        "points": [[round(p.lat, 6), round(p.lon, 6), p.ts] for p in trip.points],
+        "points": [[round(p.lat, 6), round(p.lon, 6), p.ts] for p in smooth_track(trip.points)],
         "series": _series(conn, trip),
     }
 
@@ -220,16 +221,21 @@ def journey_detail(conn: sqlite3.Connection, view: JourneyView) -> dict | None:
         if full is None:
             return None
         segs.append(full)
+    seg_details = []
+    for full in segs:
+        d = trip_detail(conn, full)
+        del d["series"]
+        seg_details.append(d)
     series: dict[str, list] = {"ts": [], "speed_kmh": [], "rpm": [], "coolant_c": []}
     stops = []
     for i, full in enumerate(segs):
         if i > 0:
             st = view.stops[i - 1]
-            last = segs[i - 1].points[-1] if segs[i - 1].points else None
+            drawn = seg_details[i - 1]["points"]
+            lat, lon = drawn[-1][:2] if drawn else (None, None)
             stops.append({
                 "start_ts": st.start_ts, "end_ts": st.end_ts, "duration_ms": st.duration_ms,
-                "lat": None if last is None else round(last.lat, 6),
-                "lon": None if last is None else round(last.lon, 6),
+                "lat": lat, "lon": lon,
             })
             series["ts"].append(st.start_ts + 1)
             for k in ("speed_kmh", "rpm", "coolant_c"):
@@ -237,11 +243,6 @@ def journey_detail(conn: sqlite3.Connection, view: JourneyView) -> dict | None:
         part = _series(conn, full)
         for k in series:
             series[k].extend(part[k])
-    seg_details = []
-    for full in segs:
-        d = trip_detail(conn, full)
-        del d["series"]
-        seg_details.append(d)
     return {
         **item_summary(view),
         "new_dtcs_desc": _described(view.new_dtcs or []),

@@ -5,7 +5,9 @@ import pytest
 
 from app import db
 from app.dtc import describe
+from app.journeys import JourneyView
 from app.panel import stats
+from app.smooth import smooth_track
 from app.trips import Trip, list_trips
 
 TZ = "Europe/Madrid"
@@ -207,3 +209,38 @@ def test_with_gaps_across_midnight_up_to_the_auto_join_limit():
     over = make_trip(a.end_ts + 3 * 3_600_000 + 1, drive_ms=600_000)
     assert stats.with_gaps([at_limit, a], TZ)[0]["gap_before_ms"] == 3 * 3_600_000
     assert stats.with_gaps([over, a], TZ)[0]["gap_before_ms"] is None
+
+
+def noisy_drive(conn, start_ts, north0=0.0):
+    """Northbound drive in central Madrid with a zigzag of 10 m to each side."""
+    for i in range(20):
+        add(conn, start_ts + i * 3000, "gps", {
+            "lat": 40.4168 + (north0 + 30 * i) / M_PER_DEG,
+            "lon": -3.7038 + (10 if i % 2 else -10) / 85_000,
+            "acc_m": 10.0, "speed_mps": 10.0, "bearing": 0.0,
+        })
+
+
+def test_trip_detail_draws_the_smoothed_track(tmp_path):
+    conn = _conn(tmp_path)
+    noisy_drive(conn, 0)
+    (trip,), _ = list_trips(conn)
+    raw = list(trip.points)
+    d = stats.trip_detail(conn, trip)
+    assert d["points"] == [[round(p.lat, 6), round(p.lon, 6), p.ts] for p in smooth_track(raw)]
+    assert d["points"] != [[round(p.lat, 6), round(p.lon, 6), p.ts] for p in raw]
+    assert d["km"] == stats.trip_summary(trip)["km"] and trip.points == raw
+    assert d["series"]["ts"] == [p.ts for p in raw]
+
+
+def test_journey_stop_is_the_end_of_the_drawn_segment(tmp_path):
+    conn = _conn(tmp_path)
+    noisy_drive(conn, 0)
+    noisy_drive(conn, 600_000, north0=600)
+    trips, _ = list_trips(conn)
+    view = JourneyView(trips[::-1])
+    d = stats.journey_detail(conn, view)
+    assert len(d["segments"]) == 2
+    stop = d["stops"][0]
+    assert [stop["lat"], stop["lon"]] == d["segments"][0]["points"][-1][:2]
+    assert d["km"] == stats.item_summary(view)["km"]
