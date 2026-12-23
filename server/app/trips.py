@@ -84,7 +84,7 @@ def _build(conn: sqlite3.Connection, rows: list[tuple[int, str, dict]]) -> Trip 
     """rows: one segment of (ts, type, data), ordered by ts."""
     start_ts, end_ts = rows[0][0], rows[-1][0]
     gps_pts = [
-        GpsPoint(ts, d["lat"], d["lon"], d["acc_m"], d.get("speed_mps"))
+        GpsPoint(ts, d["lat"], d["lon"], d["acc_m"], d.get("speed_mps"), d.get("bearing"))
         for ts, t, d in rows
         if t == "gps" and None not in (d.get("lat"), d.get("lon"), d.get("acc_m"))
     ]

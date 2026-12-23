@@ -342,3 +342,15 @@ def test_health_heartbeats_do_not_bridge_trips(tmp_path):
     drive(conn, 830_000, 600, session="b", north0=6000)
     trips, _ = list_trips(conn)
     assert len(trips) == 2
+
+
+def test_trip_points_carry_the_bearing(tmp_path):
+    conn = _conn(tmp_path)
+    for i in range(5):
+        data = {"lat": 40.4168 + i * 100 / M_PER_DEG, "lon": -3.7038, "acc_m": 5.0,
+                "speed_mps": 10.0}
+        if i:  # old records have no bearing
+            data["bearing"] = 0.0
+        add(conn, i * 10_000, "gps", data)
+    (trip,), _ = list_trips(conn)
+    assert [p.bearing for p in trip.points] == [None, 0.0, 0.0, 0.0, 0.0]

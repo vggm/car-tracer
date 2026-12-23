@@ -9,6 +9,7 @@ from app.bot.telegram import TelegramError
 from app.location import car_status, format_status
 from app.scans import create_scan
 from app.route_map import render_route_png
+from app.smooth import smooth_track
 from app.journeys import JourneyView, find_journey, group_items, load_links, parse_journey_id
 from app.trip_cache import TripCache
 from app.trip_text import format_journey_detail, format_trip_detail, format_trip_list, has_route, trip_list_keyboard
@@ -101,7 +102,7 @@ def _send_journey(client, chat_id, conn, trip_cache, tz, ts: int, fetch_tile=Non
         return
     # the cached trips carry no GPS points
     view = JourneyView(range_trips(conn, view.start_ts, view.end_ts))
-    points = [p for s in view.segments for p in s.points]
+    points = [p for s in view.segments for p in smooth_track(s.points)]
     _send_detail(client, chat_id, format_journey_detail(view, tz, has_route(points)), points, fetch_tile)
 
 
@@ -115,8 +116,9 @@ def _send_trip(client, chat_id, conn, trip_cache, tz, trip_id: str, fetch_tile=N
     if trip is None:
         client.send_message(chat_id, "Ese trayecto ya no está disponible.")
         return
-    route = has_route(trip.points)
-    _send_detail(client, chat_id, format_trip_detail(trip, tz, route), trip.points, fetch_tile)
+    points = smooth_track(trip.points)
+    route = has_route(points)
+    _send_detail(client, chat_id, format_trip_detail(trip, tz, route), points, fetch_tile)
 
 
 def _clear_gate(conn, now_ms) -> str | None:

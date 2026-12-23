@@ -32,6 +32,7 @@ class GpsPoint:
     lon: float
     acc_m: float
     speed_mps: float | None
+    bearing: float | None = None
 
 
 @dataclass(frozen=True)

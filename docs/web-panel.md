@@ -20,6 +20,8 @@ Without the file, the panel uses OSM only. A «Protomaps / OSM» selector over t
 
 **Dragging the map:** maps are made with `createMap` (`js/basemap.js`), which paints one extra screen of lines on each side and loads tiles while the finger moves. Leaflet's defaults cut the lines at 10 % beyond the view and, on phones, load tiles only when the finger lifts.
 
+**Drawn track:** the line on the map, and the bot's route image, is a cleaned copy of the GPS points (`server/app/smooth.py`): it removes zigzags and turns each stop into a single spot. It is computed when a trip is opened, so it applies to old trips too. The stored points never change, and trip km, speeds and statistics use the original ones; only the approximate figures of a range selected on the chart come from the drawn line. The line follows the GPS, not the street map, so it can still cut across a corner.
+
 To try it locally with demo data:
 
 ```bash
