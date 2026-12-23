@@ -31,10 +31,17 @@ function loadLib() {
 const readChoice = () => { try { return localStorage.getItem(KEY) === "osm" ? "osm" : "pm"; } catch { return "pm"; } };
 const saveChoice = (v) => { try { localStorage.setItem(KEY, v); } catch { /* sin almacenamiento */ } };
 
-const osmLayer = () => L.tileLayer("/tiles/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap", className: "osm-tiles" });
+// Con un dedo arrastrando: en móvil Leaflet solo pide teselas al soltar, salvo que se le diga lo contrario.
+const KEEP = { updateWhenIdle: false, keepBuffer: 4 };
+
+// Mapa de Viaje y Ubicación. El padding pinta una pantalla de más a cada lado (Leaflet: 0.1),
+// para que las líneas no salgan cortadas al arrastrar.
+export const createMap = (node) => L.map(node, { zoomControl: true, attributionControl: true, maxZoom: 19, renderer: L.svg({ padding: 1 }) });
+
+const osmLayer = () => L.tileLayer("/tiles/{z}/{x}/{y}.png", { ...KEEP, maxZoom: 19, attribution: "© OpenStreetMap", className: "osm-tiles" });
 
 const pmLayer = () => protomapsL.leafletLayer({
-  url: PM_URL, flavor: isDark() ? "black" : "grayscale", lang: "es", attribution: PM_ATTR, maxZoom: 19, maxDataZoom: 14, // el extracto llega a z14
+  ...KEEP, url: PM_URL, flavor: isDark() ? "black" : "grayscale", lang: "es", attribution: PM_ATTR, maxZoom: 19, maxDataZoom: 14, // el extracto llega a z14
 });
 
 const NOOP = { destroy() {}, retheme() {} };

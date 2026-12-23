@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   isLive, stateLabel, directionsUrl, subtitle, agoText,
-  distanceM, bearingDeg, turnTo, phoneInfo, boundsAround, approxText,
+  distanceM, bearingDeg, turnTo, phoneInfo, boundsAround, approxText, shouldGlide, glide,
 } from "../../app/web/js/locationlogic.js";
 
 test("isLive", () => {
@@ -126,4 +126,26 @@ test("approxText: only when parked with a stale or vague point", () => {
   assert.notEqual(approxText(d("parked", 0, 31)), "");
   assert.equal(approxText(d("moving", 600_000, 45)), "");
   assert.equal(approxText({ state: "parked", last_ts: last, point: null }), "");
+});
+
+test("glide: linear from start to end, clamped outside", () => {
+  const from = { lat: 10, lon: 20 }, to = { lat: 10.001, lon: 19.998 };
+  const near = (a, b) => assert.ok(Math.abs(a.lat - b.lat) < 1e-9 && Math.abs(a.lon - b.lon) < 1e-9, JSON.stringify(a));
+  near(glide(from, to, 0, 1000), from);
+  near(glide(from, to, 500, 1000), { lat: 10.0005, lon: 19.999 });
+  near(glide(from, to, 1000, 1000), to);
+  near(glide(from, to, -20, 1000), from);
+  near(glide(from, to, 5000, 1000), to);
+  near(glide(from, to, 0, 0), to);
+});
+
+test("shouldGlide: otherwise the dot jumps", () => {
+  const to = { lat: 10.001, lon: 20 };
+  const seen = { hidden: false, reducedMotion: false };
+  assert.equal(shouldGlide(CAR, to, seen), true);
+  assert.equal(shouldGlide(null, to, seen), false); // first fix
+  assert.equal(shouldGlide(CAR, to, { ...seen, hidden: true }), false);
+  assert.equal(shouldGlide(CAR, to, { ...seen, reducedMotion: true }), false);
+  assert.equal(shouldGlide(CAR, { lat: 10.00179, lon: 20 }, seen), true); // 199 m
+  assert.equal(shouldGlide(CAR, { lat: 10.00181, lon: 20 }, seen), false); // 201 m
 });

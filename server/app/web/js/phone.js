@@ -3,7 +3,7 @@
 // nothing here ever runs. The position stays in this page: never put it in a
 // request, URL, log or storage.
 import { el } from "./ui.js";
-import { distanceM, bearingDeg, turnTo, phoneInfo, boundsAround, approxText } from "./locationlogic.js";
+import { distanceM, bearingDeg, turnTo, phoneInfo, boundsAround, approxText, shouldGlide, glide } from "./locationlogic.js";
 
 let port = null;
 let listener = null; // the view on screen: { connected(), message(msg) }
@@ -15,13 +15,16 @@ window.addEventListener("message", (e) => {
   listener?.connected();
 });
 
+const GLIDE_MAX_MS = 1000;
 const ARROW = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 5 21l7-4 7 4z"/></svg>`;
 
 export function createPhoneView() {
   let car = null, card = null, map = null, mapCard = null;
   let perm = null, pos = null, angle = null;
   let active = false, fitted = false, touched = false;
-  let layers = null;
+  let layers = null, drawn = ""; // drawn: what the layers were last painted from
+  // The dot: where it is on screen, the fix it is heading to and when that one came.
+  let shown = null, goal = null, fixAt = 0, frame = 0, zooming = false;
 
   const block = el("div", { class: "loc-me" });
   const note = el("p", { class: "loc-nogps" });
@@ -44,7 +47,42 @@ export function createPhoneView() {
     near,
   };
 
+  function stopGlide() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+  }
+
+  // Never during a zoom: positions projected in the middle of a pinch land in the wrong place.
+  function draw() {
+    if (!layers || zooming) return;
+    const at = [shown.lat, shown.lon];
+    layers.acc.setLatLng(at);
+    layers.dot.setLatLng(at);
+    layers.line.setLatLngs([at, [car.point.lat, car.point.lon]]);
+  }
+
+  // Takes the dot from where it is on screen to a new fix.
+  function moveTo(fix) {
+    const from = shown, since = performance.now();
+    const duration = Math.min(since - fixAt, GLIDE_MAX_MS);
+    goal = fix;
+    fixAt = since;
+    stopGlide();
+    const hidden = document.visibilityState === "hidden";
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!shouldGlide(from, fix, { hidden, reducedMotion })) { shown = fix; return; }
+    const step = (now) => {
+      shown = glide(from, fix, now - since, duration);
+      draw();
+      frame = now - since < duration ? requestAnimationFrame(step) : 0;
+    };
+    frame = requestAnimationFrame(step);
+  }
+
   function clearLayers() {
+    stopGlide();
+    shown = goal = null;
+    drawn = "";
     if (layers) Object.values(layers).forEach((l) => l.remove());
     layers = null;
     mapCard?.classList.remove("loc-with-me");
@@ -52,20 +90,27 @@ export function createPhoneView() {
 
   function paintMap(info) {
     if (!map || !info?.map) { clearLayers(); return; }
-    const me = [pos.lat, pos.lon], there = [car.point.lat, car.point.lon];
-    if (!layers) {
-      layers = {
-        acc: L.circle(me, { radius: pos.acc_m, className: "loc-acc", interactive: false }).addTo(map),
-        line: L.polyline([me, there], { className: "loc-line", interactive: false }),
-        dot: L.circleMarker(me, { radius: 9, className: "loc-me-dot", interactive: false }).addTo(map),
-      };
-      mapCard.classList.add("loc-with-me");
+    if (zooming) return; // painted again on zoomend
+    const there = [car.point.lat, car.point.lon];
+    // A new heading alone leaves the layers alone.
+    const key = [pos.lat, pos.lon, pos.acc_m, ...there, info.line].join();
+    if (key !== drawn) {
+      drawn = key;
+      if (!goal || goal.lat !== pos.lat || goal.lon !== pos.lon) moveTo(pos);
+      if (!layers) {
+        const at = [shown.lat, shown.lon];
+        layers = {
+          acc: L.circle(at, { radius: pos.acc_m, className: "loc-acc", interactive: false }).addTo(map),
+          line: L.polyline([at, there], { className: "loc-line", interactive: false }),
+          dot: L.circleMarker(at, { radius: 9, className: "loc-me-dot", interactive: false }).addTo(map),
+        };
+        mapCard.classList.add("loc-with-me");
+      }
+      layers.acc.setRadius(pos.acc_m);
+      draw();
+      if (info.line) layers.line.addTo(map);
+      else layers.line.remove();
     }
-    layers.acc.setLatLng(me).setRadius(pos.acc_m);
-    layers.dot.setLatLng(me);
-    layers.line.setLatLngs([me, there]);
-    if (info.line) layers.line.addTo(map);
-    else layers.line.remove();
     if (!fitted && !touched && car.state !== "moving") {
       fitted = true;
       map.fitBounds(boundsAround(car.point, pos), { padding: [30, 30], maxZoom: 17 });
@@ -104,6 +149,18 @@ export function createPhoneView() {
     paintMap(info);
   }
 
+  const onZoomStart = () => { zooming = true; };
+  const onZoomEnd = () => { zooming = false; paint(); draw(); };
+
+  function watch(m, on) {
+    for (const type of ["pointerdown", "wheel", "keydown"]) {
+      m.getContainer()[on ? "addEventListener" : "removeEventListener"](type, onTouch);
+    }
+    const listen = on ? "on" : "off";
+    m[listen]("zoomstart", onZoomStart);
+    m[listen]("zoomend", onZoomEnd);
+  }
+
   // Sensors run only while there is a car to point at and the page is on screen.
   function start() {
     if (active || !port || !car?.point || document.visibilityState === "hidden") return;
@@ -131,8 +188,10 @@ export function createPhoneView() {
     update(data, newCard, newMap, newMapCard) {
       car = data;
       card = newCard;
-      if (newMap && newMap !== map) {
-        for (const type of ["pointerdown", "wheel", "keydown"]) newMap.getContainer().addEventListener(type, onTouch);
+      if (newMap !== map) {
+        if (map) { watch(map, false); clearLayers(); }
+        zooming = false;
+        if (newMap) watch(newMap, true);
       }
       map = newMap;
       mapCard = newMapCard;
@@ -144,7 +203,9 @@ export function createPhoneView() {
     close() {
       // A newer view may already own the port.
       if (listener === me) { stop(); listener = null; }
-      layers = null;
+      stopGlide();
+      if (map) watch(map, false);
+      map = layers = null;
     },
   };
 }
