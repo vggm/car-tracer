@@ -622,7 +622,7 @@ a.mp-btn:hover { background: var(--surface-2); }
 .trip-stops { list-style: none; margin: 0; padding: 0; font-size: 0.933rem; }
 .trip-stops li { display: flex; align-items: center; justify-content: space-between; gap: 0.933rem; }
 .trip-stops li + li { border-top: 1px solid var(--line); }
-.trip-stops span { padding: 0.533rem 0; color: var(--muted); }
+.trip-stops .num { padding: 0.533rem 0; color: var(--muted); }
 .trip-stops a { flex: none; padding: 0.533rem 0; }
 .seg-chips { display: flex; gap: 0.533rem; margin: 0 0 0.933rem; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; padding-bottom: 0.2rem; }
 .chip {
