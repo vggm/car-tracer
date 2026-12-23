@@ -6,7 +6,7 @@ A read-only panel served by the `api` container, with no login:
 - **Trips (Trayectos):** list and detail with a map of the route and synchronised charts. Consecutive trips separated by a stop of up to 3 h (midnight included) form one journey by themselves. «Separar aquí», on each stop of a journey, separates it there, and «Unir», in the list, joins it again or links trips across a longer stop. Trips themselves never change; only these exceptions are stored (`journey_cuts` and `journeys`), and the Telegram bot shows the same journeys.
 - **Fault codes (Averías):** active and pending codes, with history.
 - **Warnings (Avisos):** six kinds derived from the data: new fault code, hot engine, low battery, abnormal charging voltage, trip without engine data and missing data.
-- **Location (Ubicación):** where the car is now. Parked, it shows the spot and a button to get directions; moving, it shows the live position with speed and rpm.
+- **Location (Ubicación):** where the car is now. Parked, it shows the spot and a button to get directions; moving, it shows the live position with speed and rpm. In the phone app it also shows where you are relative to the car (see below).
 
 It opens at `http://<tailscale-ip>:8090/` and is reachable only through Tailscale: Funnel exposes the ingest route alone and any other returns 404. The maps use OpenStreetMap tiles downloaded by the server; the browser never connects to OSM.
 
@@ -31,6 +31,10 @@ The panel is then at `http://localhost:8000/`. To see the vector map locally add
 ## Phone app for the panel
 
 GrapheneOS does not install the site as an app, so `android/panel` is a minimal wrapper: a full-screen WebView with the panel. Links to other sites open in the browser. Without a connection to the panel it shows a notice with «Reintentar». Changes to the site arrive without rebuilding the APK.
+
+**Where the phone is.** The panel is plain HTTP, so the browser offers no geolocation; in a normal browser the location view has nothing extra. In the app, the view shows «Mostrar dónde estoy» until the location permission is granted and afterwards starts by itself. It shows the distance to the car, the walking time and an arrow that follows the phone's compass, and up to 2 km a blue dot with its accuracy circle and a dotted line to the car. While the car is moving there is no arrow nor walking time. If the car is parked and its last GPS point is over 2 minutes older than its last data, or worse than 30 m, the app says the position is approximate.
+
+The position never leaves the phone: no request, URL, log or storage carries it. The app hands the page a message port with `WebView.postWebMessage`, which only delivers it to the panel's own origin, and runs location and compass only while the location view is on screen. The map is fitted with the car in the centre, so the tiles asked from the server depend on the distance to the phone, not on the direction.
 
 The panel URL does not go into git: it is set in `android/local.properties` (`panel.url=http://<tailscale-host>:8090/`) and is the only host the app allows HTTP without TLS for. To build the signed APK:
 

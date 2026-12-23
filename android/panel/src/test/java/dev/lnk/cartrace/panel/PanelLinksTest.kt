@@ -1,6 +1,8 @@
 package dev.lnk.cartrace.panel
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,4 +32,7 @@ class PanelLinksTest {
         assertFalse(PanelLinks.isRetry("http://example.test:8090/"))
         assertFalse(PanelLinks.isRetry("cartrace://other"))
     }
+    @Test fun originDropsPathAndKeepsPort() =
+        assertEquals("http://example.test:8090", PanelLinks.originOf("http://EXAMPLE.test:8090/a?b=1#/c"))
+    @Test fun originOfMalformedUrlIsNull() = assertNull(PanelLinks.originOf("not a url"))
 }
