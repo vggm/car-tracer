@@ -8,6 +8,8 @@ import pytest
 
 from app.bot import __main__ as botmain
 from app.bot.commands import handle_update
+from app.trip_cache import TripCache
+from app.trips import range_trips
 from app.bot.telegram import TelegramClient
 from app.db import connect
 
@@ -62,9 +64,9 @@ def conn(tmp_path):
     return connect(str(tmp_path / "t.db"))
 
 
-def run(update, conn, client, fetch_tile=None):
+def run(update, conn, client, fetch_tile=None, trip_cache=None):
     handle_update(update, chat_id=CHAT, client=client, conn=conn, now_ms=NOW, tz="Europe/Madrid",
-                  fetch_tile=fetch_tile)
+                  fetch_tile=fetch_tile, trip_cache=trip_cache)
 
 
 def grey_tile(z, x, y):
@@ -707,40 +709,42 @@ def test_send_photo_error_hides_token():
 # ---- journeys ----
 
 JGAP = 240_000
+JLONG = 4 * 3_600_000  # over the auto-join limit
+J0 = NOW - 6 * 3_600_000
 
 
 def journey_setup(conn):
-    from app.journeys import join
-    from app.trips import range_trips
+    """Trips A and B join by themselves; C comes after a long stop. Returns the journey id."""
+    drive(conn, J0, 300)
+    drive(conn, J0 + 300_000 + JGAP, 300, north0=5000)
+    drive(conn, J0 + 600_000 + JGAP + JLONG, 300, north0=10000)
+    return f"v{J0}"
 
-    t0 = NOW - 3_600_000
-    drive(conn, t0, 300)
-    drive(conn, t0 + 300_000 + JGAP, 300, north0=5000)
-    drive(conn, t0 + 600_000 + 2 * JGAP, 300, north0=10000)
-    a, b, c = range_trips(conn, 0, 10**13)
-    return join(conn, [a, b, c], a.id, b.id, 1)
+
+def _arrows(c):
+    return [ln for ln in c.calls[0][2].splitlines() if "→" in ln]
 
 
 def test_list_shows_journey_line(conn):
-    journey_setup(conn)
+    jid = journey_setup(conn)
     c = FakeClient()
     run(msg("/trayectos"), conn, c)
-    lines = [ln for ln in c.calls[0][2].splitlines() if "→" in ln]
+    lines = _arrows(c)
     assert len(lines) == 2
     assert sum("2 tramos" in ln for ln in lines) == 1
     buttons = c.calls[1][1]["inline_keyboard"][0]
-    assert [b["callback_data"] for b in buttons][1] == "trip:v1"
+    assert [b["callback_data"] for b in buttons][1] == f"trip:{jid}"
 
 
 def test_callback_journey_detail(conn):
-    journey_setup(conn)
+    jid = journey_setup(conn)
     c = FakeClient()
-    run(cb("trip:v1"), conn, c)
+    run(cb(f"trip:{jid}"), conn, c)
     assert [x[0] for x in c.calls] == ["answer", "message"]
     text = c.calls[1][2]
     assert "Tramo 1" in text and "Tramo 2" in text and "Parada de 4 min" in text
     c2 = FakeClient()
-    run(cb("trip:v1"), conn, c2, fetch_tile=grey_tile)
+    run(cb(f"trip:{jid}"), conn, c2, fetch_tile=grey_tile)
     assert [x[0] for x in c2.calls] == ["answer", "photo"]
     assert "Tramo 2" in c2.calls[1][3]
 
@@ -759,38 +763,39 @@ def test_callback_legacy_id(conn):
     assert c.calls[1][0] == "message" and "🕒" in c.calls[1][2]
 
 
-def test_journey_cut_at_page_edge_is_completed(conn):
-    from app.journeys import join
-    from app.trips import range_trips
+def test_paging_never_splits_a_long_journey(conn):
+    # oldest first: a loose trip, a journey of 9 trips, then 5 loose trips (long stops)
+    t = NOW - 100 * 3_600_000
+    starts = []
+    for k, gap in enumerate([0, JLONG, *[JGAP] * 8, *[JLONG] * 5]):
+        t += gap
+        drive(conn, t, 300, session=f"s{k}", north0=k * 5000)
+        starts.append(t)
+        t += 300_000
+    cache = TripCache()
+    seen, data = [], None
+    for _ in range(5):
+        c = FakeClient()
+        run(msg("/trayectos") if data is None else cb(data), conn, c, trip_cache=cache)
+        rows = next(x[1] for x in c.calls if x[0] == "markup")["inline_keyboard"]
+        seen += [b["callback_data"] for b in rows[0]]
+        if len(rows) == 1:
+            break
+        data = rows[1][0]["callback_data"]
+    journey = f"trip:v{starts[1]}"
+    loose = [f"trip:{s}" for s in reversed(starts[10:])]
+    assert seen == [*loose, journey, f"trip:{starts[0]}"]
 
-    t0 = NOW - 10 * 3_600_000
-    for k in range(8):  # 8 trips, oldest first, 1 h apart
-        drive(conn, t0 + k * 3_600_000, 300, north0=k * 5000)
-    trips = range_trips(conn, 0, 10**13)
-    for k in (0, 1):  # journey of trips 0-2 (oldest)
-        join(conn, trips, trips[k].id, trips[k + 1].id, 1)
-    for k in range(3, 7):  # journey of trips 3-7
-        join(conn, trips, trips[k].id, trips[k + 1].id, 1)
+
+def test_journey_detail_includes_late_records(conn):
+    jid = journey_setup(conn)
+    cache = TripCache()
+    run(msg("/trayectos"), conn, FakeClient(), trip_cache=cache)  # warm the cache
+    a, b, _ = range_trips(conn, 0, 10**13)
+    drive(conn, b.end_ts + 60_000, 60, session="late", north0=5000 + 3000)
+    full_b = next(t for t in range_trips(conn, 0, 10**13) if t.start_ts == b.start_ts)
+    assert full_b.end_ts > b.end_ts
     c = FakeClient()
-    run(msg("/trayectos"), conn, c)
-    # the fetch margin (7 trips) stops at trip 1: the old journey must still show all 3 segments
-    lines = [ln for ln in c.calls[0][2].splitlines() if "→" in ln]
-    assert len(lines) == 2
-    assert "5 tramos" in lines[0] and "3 tramos" in lines[1]
-
-
-def test_journey_detail_includes_late_records_beyond_stored_range(conn):
-    from app.trips import range_trips
-
-    journey_setup(conn)  # journey v1 = trips A+B
-    a, b, c_ = range_trips(conn, 0, 10**13)
-    b_end = b.end_ts
-    # late records right after B (gap < 120 s) extend B past the stored journey end
-    drive(conn, b_end + 60_000, 60, session="late", north0=5000 + 3000)
-    full_b = [t for t in range_trips(conn, 0, 10**13) if t.start_ts == b.start_ts][0]
-    assert full_b.end_ts > b_end
-    c = FakeClient()
-    run(cb("trip:v1"), conn, c)
-    text = c.calls[1][2]
+    run(cb(f"trip:{jid}"), conn, c, trip_cache=cache)
     km = f"{(a.distance_m + full_b.distance_m) / 1000:.1f}".replace(".", ",")
-    assert km in text, text
+    assert km in c.calls[1][2], c.calls[1][2]

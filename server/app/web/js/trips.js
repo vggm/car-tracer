@@ -18,9 +18,9 @@ function row(t) {
     el("span", { class: "trip-chev", "aria-hidden": "true" }, "›"));
 }
 
-// Línea de parada entre dos elementos consecutivos: newer es el más reciente, older el anterior en el tiempo.
-function gapLine(newer, older, refresh) {
-  const lastSeg = (it) => (it.kind === "journey" ? it.segments.at(-1).id : it.id);
+// Línea de parada bajo un elemento (newer): newer.prev_id es el último tramo de antes de la parada,
+// que puede estar en el día o en el mes anterior.
+function gapLine(newer, refresh) {
   const firstSeg = (it) => (it.kind === "journey" ? it.segments[0].id : it.id);
   const link = el("a", { href: "#", class: "trip-join" }, "Unir");
   const line = el("div", { class: "trip-gap" }, `Parada de ${dur(newer.gap_before_ms)} · `, link);
@@ -31,7 +31,7 @@ function gapLine(newer, older, refresh) {
     busy = true;
     link.setAttribute("aria-disabled", "true");
     try {
-      await postJSON("/api/panel/journeys", { trip_ids: [lastSeg(older), firstSeg(newer)] });
+      await postJSON("/api/panel/journeys", { trip_ids: [newer.prev_id, firstSeg(newer)] });
       refresh();
     } catch (e) {
       busy = false;
@@ -51,13 +51,7 @@ function gapLine(newer, older, refresh) {
 }
 
 function dayList(list, refresh) {
-  const out = [];
-  list.forEach((t, i) => {
-    out.push(row(t));
-    const older = list[i + 1];
-    if (older && t.gap_before_ms != null) out.push(gapLine(t, older, refresh));
-  });
-  return out;
+  return list.flatMap((t) => (t.gap_before_ms != null ? [row(t), gapLine(t, refresh)] : [row(t)]));
 }
 
 export async function render(main, params, query) {

@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app import dtc as dtc_mod
-from app.journeys import Item, JourneyView
+from app.journeys import AUTO_JOIN_MS, Item, JourneyView
 from app.trips import Trip, get_trip, range_trips
 
 _MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -150,18 +150,23 @@ def item_summary(item: Item) -> dict:
 
 
 def with_gaps(items_newest_first: list[Item], tz: str, keep=None) -> list[dict]:
-    """Summaries with gap_before_ms; gaps use the whole list, `keep(item)` limits what is summarised."""
+    """Summaries with gap_before_ms and prev_id; gaps use the whole list, `keep(item)` limits what is summarised.
+
+    A gap is given for stops on the same day, or short enough to have been auto-joined; `prev_id`
+    is the last trip before it (it may be in another month)."""
     out = []
     items = items_newest_first
     for i, item in enumerate(items):
         if keep is not None and not keep(item):
             continue
-        gap = None
+        gap = prev_id = None
         if i + 1 < len(items):
             prev = items[i + 1]
-            if date_key(item.start_ts, tz) == date_key(prev.end_ts, tz):
-                gap = item.start_ts - prev.end_ts
-        out.append({**item_summary(item), "gap_before_ms": gap})
+            stop = item.start_ts - prev.end_ts
+            if stop <= AUTO_JOIN_MS or date_key(item.start_ts, tz) == date_key(prev.end_ts, tz):
+                gap = stop
+                prev_id = prev.segments[-1].id if isinstance(prev, JourneyView) else prev.id
+        out.append({**item_summary(item), "gap_before_ms": gap, "prev_id": prev_id})
     return out
 
 

@@ -14,6 +14,7 @@ from app.bot.telegram import TelegramClient, TelegramError
 from app.config import Settings
 from app.db import connect
 from app.tiles import TileCache
+from app.trip_cache import TripCache
 
 log = logging.getLogger("car-trace.bot")
 MAX_BACKOFF_S = 60
@@ -78,10 +79,12 @@ def main() -> int:
     except (httpx.HTTPError, TelegramError) as e:
         log.warning("setMyCommands failed (%s)", type(e).__name__)
 
+    trip_cache = TripCache()
+
     def handler(update):
         handle_update(update, chat_id=settings.chat_id, client=client, conn=conn,
                       now_ms=int(time.time() * 1000), tz=settings.tz,
-                      fetch_tile=tiles.fetch)
+                      fetch_tile=tiles.fetch, trip_cache=trip_cache)
 
     threading.Thread(target=run_watcher, daemon=True, name="scan-watcher",
                      args=(settings.db_path, client, settings.chat_id, settings.tz)).start()

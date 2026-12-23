@@ -54,7 +54,7 @@ def overview(request: Request, month: str | None = None) -> dict:
     tz = state.settings.tz
     year, mon = _month(request, month)
     trips = state.trip_cache.all_trips(db)
-    items = journeys_mod.group_items(trips, journeys_mod.load_journeys(db))
+    items = journeys_mod.group_items(trips, journeys_mod.load_links(db))
     alerts = _alerts(state, db)
     return {
         "month": _month_str(year, mon),
@@ -72,7 +72,7 @@ def trips(request: Request, month: str | None = None) -> dict:
     tz = state.settings.tz
     year, mon = _month(request, month)
     items = journeys_mod.group_items(
-        state.trip_cache.all_trips(db), journeys_mod.load_journeys(db))
+        state.trip_cache.all_trips(db), journeys_mod.load_links(db))
     key = _month_str(year, mon)
     # group_items is newest first; gaps look at the next (older) item of the whole list,
     # but only the requested month is summarised
@@ -99,7 +99,7 @@ def trip(request: Request, trip_id: str) -> dict:
     if found is None:
         raise HTTPException(status_code=404, detail="trip not found")
     jid = journeys_mod.journey_of(
-        found, journeys_mod.load_journeys(db), all_trips)
+        found, journeys_mod.load_links(db), all_trips)
     return {**stats.trip_detail(db, found), "journey_id": jid}
 
 
@@ -109,7 +109,7 @@ def journey(request: Request, jid: str) -> dict:
     db = state.readers.get()
     n = journeys_mod.parse_journey_id(jid)
     view = None if n is None else journeys_mod.find_journey(
-        state.trip_cache.all_trips(db), journeys_mod.load_journeys(db), n)
+        state.trip_cache.all_trips(db), journeys_mod.load_links(db), n)
     detail = None if view is None else stats.journey_detail(db, view)
     if detail is None:
         raise HTTPException(status_code=404, detail="journey not found")
@@ -133,14 +133,15 @@ def join_journey(request: Request, body: JoinBody) -> dict:
     return {"id": f"v{n}"}
 
 
-@router.delete("/journeys/{jid}", status_code=204)
-def separate_journey(request: Request, jid: str) -> Response:
+@router.post("/cuts", status_code=204)
+def cut_journey(request: Request, body: JoinBody) -> Response:
     state = request.app.state
-    n = journeys_mod.parse_journey_id(jid)
+    trips_ = state.trip_cache.all_trips(state.readers.get())
     with contextlib.closing(db_mod.connect_writer(state.settings.db_path)) as conn:
-        removed = n is not None and journeys_mod.separate(conn, n)
-    if not removed:
-        raise HTTPException(status_code=404, detail="journey not found")
+        try:
+            journeys_mod.cut(conn, trips_, body.trip_ids[0], body.trip_ids[1], state.clock())
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from None
     state.alerts_memo = None
     return Response(status_code=204)
 

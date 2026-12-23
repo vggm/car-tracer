@@ -3,7 +3,7 @@
 A read-only panel served by the `api` container, with no login:
 
 - **Overview (Resumen):** the month's figures (km, trips and time at the wheel), a heat map of the last year and bars for the last 12 months.
-- **Trips (Trayectos):** list and detail with a map of the route and synchronised charts.
+- **Trips (Trayectos):** list and detail with a map of the route and synchronised charts. Consecutive trips separated by a stop of up to 3 h (midnight included) form one journey by themselves. «Separar aquí», on each stop of a journey, separates it there, and «Unir», in the list, joins it again or links trips across a longer stop. Trips themselves never change; only these exceptions are stored (`journey_cuts` and `journeys`), and the Telegram bot shows the same journeys.
 - **Fault codes (Averías):** active and pending codes, with history.
 - **Warnings (Avisos):** six kinds derived from the data: new fault code, hot engine, low battery, abnormal charging voltage, trip without engine data and missing data.
 - **Location (Ubicación):** where the car is now. Parked, it shows the spot and a button to get directions; moving, it shows the live position with speed and rpm.
