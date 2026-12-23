@@ -4,9 +4,9 @@ A guide to installing Telemetría 307 on the car's head unit and validating it: 
 
 The app's interface is in Spanish, so the labels quoted below are the ones you will see on screen.
 
-## Updating an existing installation to 0.1.14
+## Updating an existing installation to 0.1.15
 
-Install the signed APK over the previous version and open it once. 0.1.14 brings a dark redesign: a side rail with **Estado** and **Ajustes**, status cards for GPS, OBD and Servidor, and live car data (speed, rpm, coolant, battery). The black wake screen is gone, and uploads retry as soon as the network comes back. Keep the existing server, token and ELM327 settings. For the real car, leave simulated mode **off**. Check the bottom line of **Estado**: **Inicio automático: permisos concedidos**. This confirms the permissions only.
+Install the signed APK over the previous version and open it once. The side rail has four screens: **En marcha** (gauges or charts, and the figures of the current trip), **Averías** (read and clear fault codes, grouped, with hints), **Estado** and **Ajustes**. The app opens on **Estado** and moves to **En marcha** by itself once GPS, OBD and Servidor are all green. Speed and rpm are read as fast as the adapter allows. Keep the existing server, token and ELM327 settings. For the real car, leave simulated mode **off**. Check the bottom line of **Estado**: **Inicio automático: permisos concedidos**. This confirms the permissions only.
 
 1. With Bluetooth on, confirm that GPS, OBD and uploads work. Leave the usual music or navigation app visible.
 2. Switch off for at least three minutes. Repeat after an overnight stop. Record the time you switch on again. Leave Telemetría and its recent tasks untouched for at least two minutes.
@@ -18,7 +18,7 @@ The **Arranques** section in `tools/diag_report.py` shows listener connections, 
 
 ## 0. What you need for a fresh installation
 
-- The signed APK: `telemetria-307-0.1.14.apk` (in the repo's `dist/`).
+- The signed APK: `telemetria-307-0.1.15.apk` (in the repo's `dist/`).
 - A USB stick.
 - The ingest token, which is in `~/server-apps/.env` on the server. Do not copy it by hand: in step 1 it travels in a file.
 - The server URL: `https://<server>.<tailnet>.ts.net/api/v1/ingest` (the full path, with `/api/v1/ingest`; yours is shown by `tailscale funnel status` on the server).

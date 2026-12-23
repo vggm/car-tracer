@@ -84,6 +84,8 @@ class StatusTextTest {
         assertNull(d.detail); assertFalse(d.warning)
     }
     @Test fun uploadIdle() = assertEquals(Described("Nada pendiente · $t"), StatusText.upload(UploadOutcome.Idle, at))
+    @Test fun uploadIdleWithAQueueWaitsForTheGpsTime() =
+        assertEquals(Described("Esperando la hora del GPS"), StatusText.upload(UploadOutcome.Idle, at, queue = 65))
 
     private fun retry(reason: String, text: String) {
         assertEquals(Described(text, detail = reason, warning = true), StatusText.upload(UploadOutcome.Retry(reason), at))
@@ -156,7 +158,7 @@ class StatusTextTest {
         assertEquals(Tone.OK, StatusText.obdTone(ObdState.Connected("6")))
         assertEquals(Tone.WARN, StatusText.obdTone(ObdState.Retrying("x", 1000)))
         assertEquals(Tone.IDLE, StatusText.uploadTone(null))
-        assertEquals(Tone.OK, StatusText.uploadTone(UploadOutcome.Idle))
+        assertEquals(Tone.IDLE, StatusText.uploadTone(UploadOutcome.Idle)) // nothing sent: the server was not reached
         assertEquals(Tone.OK, StatusText.uploadTone(UploadOutcome.Sent(2, 0, 0)))
         assertEquals(Tone.WARN, StatusText.uploadTone(UploadOutcome.Sent(2, 0, 1, "bad")))
         assertEquals(Tone.WARN, StatusText.uploadTone(UploadOutcome.Retry("io: UnknownHostException")))
@@ -210,7 +212,7 @@ class StatusTextTest {
     }
 
     @Test fun healthDerivesEveryToneFromTheRawState() {
-        val h = StatusText.health(true, at, 1_000, ObdState.Connected("A6"), UploadOutcome.Idle)
+        val h = StatusText.health(true, at, 1_000, ObdState.Connected("A6"), UploadOutcome.Sent(2, 0, 0))
         assertEquals(Health(Tone.OK, Tone.OK, Tone.OK, Tone.OK), h)
         val w = StatusText.health(true, null, null, ObdState.Connecting, null)
         assertEquals(Health(Tone.IDLE, Tone.IDLE, Tone.IDLE, Tone.WARN), w)

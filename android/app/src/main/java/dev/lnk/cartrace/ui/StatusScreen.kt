@@ -117,7 +117,7 @@ fun StatusScreen() {
     val obdText = StatusText.obd(obd)
     val obdTone = health.obd
     val nextAt = nextUploadAt
-    val uploadText = upload?.let { (at, o) -> StatusText.upload(o, at) } ?: Described("Aún ninguna")
+    val uploadText = upload?.let { (at, o) -> StatusText.upload(o, at, queue) } ?: Described("Aún ninguna")
     val uploadTone = health.upload
     val overall = health.overall
 

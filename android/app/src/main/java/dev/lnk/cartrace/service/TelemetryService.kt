@@ -588,6 +588,8 @@ class TelemetryService : Service() {
             stamp,
         )
         if (fix.accM <= 50.0 && (fix.lat != 0.0 || fix.lon != 0.0)) mark(sess.id, Milestone.GPS)
+        // The queue was waiting for this fix to know its time: send it now.
+        if (!fix.simulated && Status.lastUpload.value?.second == UploadOutcome.Idle) uploadLoop?.resetBackoff()
     }
 
     private suspend fun emitEvent(sess: Session, event: String, detail: String?) {

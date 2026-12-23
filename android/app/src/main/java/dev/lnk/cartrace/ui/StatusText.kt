@@ -58,7 +58,8 @@ object StatusText {
 
     fun retryAt(atWallMs: Long): String = "Nuevo intento a las ${hm(atWallMs)}"
 
-    fun upload(outcome: UploadOutcome, atWallMs: Long): Described = when (outcome) {
+    /** [queue]: records still on the tablet. Nothing sent with a queue means their time is not known yet. */
+    fun upload(outcome: UploadOutcome, atWallMs: Long, queue: Int = 0): Described = when (outcome) {
         is UploadOutcome.Sent -> {
             val n = outcome.accepted
             val sb = StringBuilder(if (n == 1) "Enviado 1 registro" else "Enviados $n registros")
@@ -71,7 +72,8 @@ object StatusText {
             }
             Described(sb.toString(), detail = if (outcome.rejected > 0) outcome.firstError else null, warning = outcome.rejected > 0)
         }
-        UploadOutcome.Idle -> Described("Nada pendiente · ${hm(atWallMs)}")
+        UploadOutcome.Idle ->
+            Described(if (queue > 0) "Esperando la hora del GPS" else "Nada pendiente · ${hm(atWallMs)}")
         is UploadOutcome.Retry -> {
             val r = outcome.reason
             val text = when {
@@ -124,8 +126,9 @@ object StatusText {
         is ObdState.Retrying -> Tone.WARN
     }
 
+    /** Idle is not OK: nothing was sent, so the server has not been reached. */
     fun uploadTone(outcome: UploadOutcome?): Tone = when (outcome) {
-        null -> Tone.IDLE
+        null, UploadOutcome.Idle -> Tone.IDLE
         UploadOutcome.Unauthorized -> Tone.BAD
         else -> if (upload(outcome, 0).warning) Tone.WARN else Tone.OK
     }
