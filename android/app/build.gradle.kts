@@ -59,6 +59,28 @@ android {
     }
 }
 
+/** Copies the server's fault-code catalogue into the assets: one source, and the tablet works offline. */
+abstract class CopyDtcCatalog : DefaultTask() {
+    @get:InputFile
+    abstract val source: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        source.get().asFile.copyTo(outputDir.get().file("dtc_catalog.json").asFile, overwrite = true)
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val name = "copy${variant.name.replaceFirstChar { it.uppercase() }}DtcCatalog"
+    val copy = tasks.register<CopyDtcCatalog>(name) {
+        source.set(rootProject.file("../server/app/dtc_catalog.json"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyDtcCatalog::outputDir)
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
