@@ -7,6 +7,8 @@ import dev.lnk.cartrace.contract.EventRecord
 import dev.lnk.cartrace.contract.Record
 import dev.lnk.cartrace.core.FakeClocks
 import dev.lnk.cartrace.core.Session
+import dev.lnk.cartrace.dtc.DtcOutcome
+import dev.lnk.cartrace.dtc.DtcState
 import dev.lnk.cartrace.obd.InitVariant
 import dev.lnk.cartrace.obd.ObdSource
 import dev.lnk.cartrace.obd.ObdState
@@ -52,6 +54,56 @@ class FakeElmTransportTest {
         t.open()
         assertTrue("0110" in ElmParser.supportedPids(listOf(t.command("0100"))))
         assertTrue(ElmParser.value(Pid.MAF, t.command("0110"))!! > 0)
+    }
+
+    @Test
+    fun answersTheFiveCodesUntilTheyAreCleared() = runTest {
+        val t = FakeElmTransport(nowMs = { 0L })
+        t.open()
+        val five = listOf("P0401", "P0409", "P0490", "P1162", "P1351")
+        assertEquals(five, ElmParser.dtcs(t.command("03"), '3'))
+        assertEquals(five, ElmParser.dtcs(t.command("07"), '7'))
+        assertTrue(t.command("04").startsWith("44"))
+        assertEquals(emptyList<String>(), ElmParser.dtcs(t.command("03"), '3'))
+        assertEquals(emptyList<String>(), ElmParser.dtcs(t.command("07"), '7'))
+    }
+
+    @Test
+    fun theEngineIsOffForTheFirstHalfMinute() = runTest {
+        var now = 0L
+        val t = FakeElmTransport(nowMs = { now })
+        t.open()
+        now = 29_999L
+        assertEquals(0.0, ElmParser.value(Pid.RPM, t.command("010C"))!!, 0.0)
+        assertEquals(0.0, ElmParser.value(Pid.SPEED, t.command("010D"))!!, 0.0)
+        now = 30_000L
+        assertTrue(ElmParser.value(Pid.RPM, t.command("010C"))!! > 0)
+        assertTrue(ElmParser.value(Pid.SPEED, t.command("010D"))!! > 0)
+    }
+
+    @Test
+    fun aTabletClearWorksWithTheEngineOffAndIsRefusedOnceItRuns() = runTest {
+        for ((askAtMs, expected) in listOf(1_000L to DtcOutcome.CLEARED, 40_000L to DtcOutcome.ENGINE_RUNNING)) {
+            var state = DtcState()
+            val start = currentTime
+            val src = ObdSource(
+                transportFactory = { FakeElmTransport(nowMs = { currentTime }) },
+                clocks = FakeClocks(),
+                emit = { r, _ -> state = state.onRecord(r, currentTime) },
+                sessionProvider = { Session("s") },
+                nowMs = { currentTime },
+                cycleDelayMs = 100,
+                delayFn = {},
+            )
+            val job = launch { src.run() }
+            advanceTimeBy(askAtMs)
+            assertEquals(5, state.reading!!.active.size)
+            state = state.requested("local", clear = true, nowMs = currentTime - start)
+            src.requestDtcClear("local")
+            advanceTimeBy(1_000)
+            assertEquals(expected, state.result(currentTime - start))
+            job.cancel()
+        }
     }
 
     @Test
