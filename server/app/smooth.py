@@ -11,7 +11,7 @@ from itertools import groupby
 from app.location import GpsPoint
 
 POSITION_VAR = 25.0  # m²
-PROCESS_NOISE = 0.5  # how freely the velocity may change
+PROCESS_NOISE = 1.0  # how freely the velocity may change: lower is cleaner but cuts corners
 STILL_MPS = 0.5  # below this the velocity is zero whatever the bearing says
 STILL_VAR = 0.05
 STOPPED_MPS = 0.8

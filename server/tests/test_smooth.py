@@ -49,8 +49,8 @@ def test_real_corner_is_kept():
     north = [pt(i * 3000, 0, i * step, v, 0.0) for i in range(11)]
     east = [pt((10 + i) * 3000, i * step, 10 * step, v, 90.0) for i in range(1, 11)]
     out = smooth_track(north + east)
-    # an instantaneous turn, the worst case: q = 0.5 rounds it off by about 10 m
-    assert min(math.dist(xy(p), (0, 10 * step)) for p in out) < 11
+    # an instantaneous turn is the worst case: it is rounded off by about 8 m
+    assert min(math.dist(xy(p), (0, 10 * step)) for p in out) < 9
 
 
 def test_parked_scribble_becomes_two_equal_points():
