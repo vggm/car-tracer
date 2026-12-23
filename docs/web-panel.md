@@ -20,7 +20,12 @@ Without the file, the panel uses OSM only. A «Protomaps / OSM» selector over t
 
 **Dragging the map:** maps are made with `createMap` (`js/basemap.js`), which paints one extra screen of lines on each side and loads tiles while the finger moves. Leaflet's defaults cut the lines at 10 % beyond the view and, on phones, load tiles only when the finger lifts.
 
-**Drawn track:** the line on the map, and the bot's route image, is a cleaned copy of the GPS points (`server/app/smooth.py`): it removes zigzags and turns each stop into a single spot. It is computed when a trip is opened, so it applies to old trips too. The stored points never change, and trip km, speeds and statistics use the original ones; only the approximate figures of a range selected on the chart come from the drawn line. The line follows the GPS, not the street map, so it can still cut across a corner.
+**Drawn track:** the line on the map, and the bot's route image, is a cleaned copy of the GPS points, made in two steps:
+
+1. `server/app/smooth.py` removes zigzags and turns each stop into a single spot.
+2. `server/app/street_match.py` fits it to the streets of the own base map, which `vector_map.py` reads from `spain.pmtiles`. It picks the most likely street from the position, the heading and how the streets connect. Where there is no street nearby, such as an unmapped car park, the smoothed line is kept. With very bad GPS it can still choose a neighbouring street.
+
+It applies to old trips too. The stored points never change, and trip km, speeds and statistics use the original ones; only the approximate figures of a range selected on the chart come from the drawn line. The first time a trip is opened the server takes about half a second to fit it (about 4 s for a very long one). The result is then kept in `data/tracks/` (`CAR_TRACE_TRACK_DIR`), one file per trip; it is redone when the trip gets new points, the map file changes or `VERSION` in `drawn_track.py` goes up, and the folder can be deleted at any time. Without the map file only the first step is done.
 
 To try it locally with demo data:
 
@@ -30,7 +35,7 @@ uv run python ../tools/seed_demo_db.py /tmp/demo.db
 CAR_TRACE_INGEST_TOKEN=demo CAR_TRACE_DB=/tmp/demo.db CAR_TRACE_TZ=Europe/Madrid uv run python -m app
 ```
 
-The panel is then at `http://localhost:8000/`. To see the vector map locally add `CAR_TRACE_MAP_DIR=<dir with spain.pmtiles>`; without it only OSM is used.
+The panel is then at `http://localhost:8000/`. To see the vector map locally add `CAR_TRACE_MAP_DIR=<dir with spain.pmtiles>`; without it only OSM is used and tracks are not fitted to the streets.
 
 ## Phone app for the panel
 
