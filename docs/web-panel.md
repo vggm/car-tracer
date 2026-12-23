@@ -18,6 +18,8 @@ pmtiles extract https://build.protomaps.com/<YYYYMMDD>.pmtiles data/maps/spain.p
 
 Without the file, the panel uses OSM only. A «Protomaps / OSM» selector over the map remembers the chosen layer. The sun/moon button in the bar switches between light and dark theme (by default it follows the system) and remembers the choice.
 
+**Drawn track:** the line on the map, and the bot's route image, is a cleaned copy of the GPS points (`server/app/smooth.py`): it removes zigzags and turns each stop into a single spot. It is computed when a trip is opened, so it applies to old trips too. The stored points never change, and trip km, speeds and statistics use the original ones; only the approximate figures of a range selected on the chart come from the drawn line. The line follows the GPS, not the street map, so it can still cut across a corner.
+
 To try it locally with demo data:
 
 ```bash
