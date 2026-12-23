@@ -1,7 +1,7 @@
 import { ApiError, getJSON, postJSON } from "./api.js";
 import { el, card, stat, emptyState, load } from "./ui.js";
 import { onThemeChange } from "./theme.js";
-import { addBasemap } from "./basemap.js";
+import { addBasemap, createMap } from "./basemap.js";
 import { rangeStats } from "./selection.js";
 import { segVar, arrowsAlong, LANE_PX, offsetPath, shiftPx, endBearings } from "./segmap.js";
 import { dayLong, hhmm, dur, n0, n1, monthOf, TZ } from "./fmt.js";
@@ -179,7 +179,7 @@ export async function render(main, params, query) {
       const mapEl = el("div", { class: "trip-map", role: "img", "aria-label": isJourney ? "Mapa del viaje" : "Mapa del trayecto" });
       mapCard = el("div", { class: "card map-card" }, mapEl);
       main.append(mapCard);
-      map = L.map(mapEl, { zoomControl: true, attributionControl: true, maxZoom: 19 });
+      map = createMap(mapEl);
       const thisMap = map;
       addBasemap(thisMap, () => map === thisMap).then((b) => {
         if (map === thisMap) basemap = b; else b.destroy();
@@ -251,7 +251,7 @@ export async function render(main, params, query) {
       map.getPane("cursor").style.zIndex = 650;
       map.getPane("cursor").style.pointerEvents = "none";
       marker = L.circleMarker(ll[0], {
-        pane: "cursor", renderer: L.svg({ pane: "cursor" }), className: "trip-cursor", interactive: false,
+        pane: "cursor", renderer: L.svg({ pane: "cursor", padding: 1 }), className: "trip-cursor", interactive: false,
         radius: 8, color: cssVar("--bg"), weight: 3, fillColor: cssVar("--text"), fillOpacity: 1, // --text: contrasta con todas las líneas (un tramo suelto se pinta en --accent)
       });
       fitTo(ll);

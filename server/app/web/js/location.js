@@ -1,12 +1,13 @@
 import { getJSON } from "./api.js";
 import { el, skeleton, emptyState, errorCard } from "./ui.js";
 import { onThemeChange } from "./theme.js";
-import { addBasemap } from "./basemap.js";
+import { addBasemap, createMap } from "./basemap.js";
 import { n0 } from "./fmt.js";
 import { createPhoneView } from "./phone.js";
 import { isLive, stateLabel, directionsUrl, subtitle } from "./locationlogic.js";
 
 const POLL_MS = 10000;
+const TOUCH = ["pointerdown", "wheel", "keydown"];
 const PARKED_GROUP = new Set(["parked", "no_signal"]);
 const NS = "http://www.w3.org/2000/svg";
 const nil = (x) => x === null || x === undefined;
@@ -65,6 +66,10 @@ export async function render(root, params, query) {
   let dead = false, map = null, basemap = null, marker = null, markerKind = null, lastLL = null;
   let timer = null, offTheme = null, reqId = 0, last = null, mapCard = null, mapEl = null, info = null;
 
+  // Si el usuario ha tocado el mapa, el coche se mueve pero el mapa ya no le sigue.
+  let touched = false;
+  const onTouch = () => { touched = true; };
+
   const phone = createPhoneView();
   const clearTimer = () => { if (timer) clearTimeout(timer); timer = null; };
   const alive = () => !dead && root.isConnected;
@@ -84,7 +89,8 @@ export async function render(root, params, query) {
     }
     mapCard.hidden = false;
     if (!map) {
-      map = L.map(mapEl, { zoomControl: true, attributionControl: true, maxZoom: 19 });
+      map = createMap(mapEl);
+      for (const type of TOUCH) mapEl.addEventListener(type, onTouch);
       map.setView(ll, 16);
       lastLL = ll;
       const m = map;
@@ -93,7 +99,7 @@ export async function render(root, params, query) {
       });
       offTheme = onThemeChange(() => { if (basemap) basemap.retheme(); });
     } else if (!lastLL || lastLL[0] !== ll[0] || lastLL[1] !== ll[1]) {
-      map.panTo(ll, { animate: true });
+      if (!touched) map.panTo(ll, { animate: true });
       lastLL = ll;
     }
     if (!marker) {
@@ -164,6 +170,7 @@ export async function render(root, params, query) {
     document.removeEventListener("visibilitychange", onVis);
     if (offTheme) offTheme();
     offTheme = null;
+    if (mapEl) for (const type of TOUCH) mapEl.removeEventListener(type, onTouch);
     if (basemap) basemap.destroy();
     basemap = null;
     if (map) map.remove();
