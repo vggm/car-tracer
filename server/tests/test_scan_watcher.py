@@ -294,3 +294,14 @@ def test_clear_reread_ignores_same_session_reading_10s_before_event(conn):
     c = FakeClient()
     check_scans(conn, c, CHAT, NOW + 10_000, TZ)
     assert c.sent == [(CHAT, "✅ Averías borradas.")]
+
+
+@pytest.mark.parametrize("event", ["dtc_scan", "dtc_clear", "dtc_scan_failed", "dtc_clear_failed"])
+def test_result_of_a_request_the_server_never_issued_is_silent(conn, event):
+    """The tablet's own "Leer ahora" / "Borrar averías" use a local id with no scan_requests row."""
+    add_dtc(conn, "a", NOW, [])
+    add_result(conn, "local-id", NOW + 1, event)
+    c = FakeClient()
+    check_scans(conn, c, CHAT, NOW + 10_000, TZ)
+    assert c.sent == []
+    assert scans.pending_commands(conn, NOW + 10_000) == []

@@ -23,15 +23,30 @@ def add_dtc(conn, ts, active, pending):
 
 def test_describe():
     assert dtc.describe("P0401") == "Flujo insuficiente de recirculación de gases (EGR)"
-    assert dtc.describe("P1351") == "Relé de los calentadores (código de Peugeot)"
-    assert dtc.describe("P1162") == "Código de Peugeot sin descripción en el catálogo"
+    assert dtc.describe("P1351") == "Circuito de los calentadores (código de Peugeot)"
+    assert dtc.describe("P1162") == "Posición de la válvula EGR (código de Peugeot)"
+    assert dtc.describe("P1999") == "Código de Peugeot sin descripción en el catálogo"
     assert dtc.describe("P0999") == "Código sin descripción en el catálogo"
 
 
 def test_catalog_required_and_excluded():
     assert dtc.CATALOG["P0409"] == "Circuito del sensor de la EGR"
     assert dtc.CATALOG["P0490"] == "Circuito de control de la EGR: señal alta"
-    assert "P1162" not in dtc.CATALOG
+    assert dtc.CATALOG["P1162"] == "Posición de la válvula EGR"
+
+
+def test_catalog_groups():
+    data = json.loads(dtc.CATALOG_FILE.read_text(encoding="utf-8"))
+    groups, codes = data["groups"], data["codes"]
+    assert list(groups) == [
+        "egr", "calentadores", "turbo", "combustible", "particulas", "sensores", "electrico", "otros",
+    ]
+    assert {e["group"] for e in codes.values()} <= set(groups)
+    # repair hints exist only where the approved mockup wrote them
+    assert [g for g in groups if "steps" in groups[g] or "note" in groups[g]] == ["egr", "calentadores"]
+    for code in ("P0401", "P0409", "P0490", "P1162"):
+        assert codes[code]["group"] == "egr"
+    assert codes["P1351"]["group"] == "calentadores"
 
 
 def test_format_codes():
@@ -76,12 +91,12 @@ def test_averias_example(tmp_path):
         "\n"
         "🔴 Confirmadas (4)\n"
         "• P0401 · Flujo insuficiente de recirculación de gases (EGR) · sigue fallando\n"
-        "• P1162 · Código de Peugeot sin descripción en el catálogo · sigue fallando\n"
+        "• P1162 · Posición de la válvula EGR (código de Peugeot) · sigue fallando\n"
         "• P0490 · Circuito de control de la EGR: señal alta · sigue fallando\n"
         "• P0409 · Circuito del sensor de la EGR · sigue fallando\n"
         "\n"
         "🟡 En observación (1)\n"
-        "• P1351 · Relé de los calentadores (código de Peugeot)"
+        "• P1351 · Circuito de los calentadores (código de Peugeot)"
     )
 
 
