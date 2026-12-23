@@ -343,23 +343,28 @@ export async function render(main, params, query) {
     showStats(model.top, { journey: isJourney });
     main.append(card(null, selHead, statsHost));
 
-    // Paradas del viaje: cada una se puede separar (se vuelve a unir desde la lista).
-    const cutAt = async (i) => {
-      if (!confirm("¿Separar el viaje en esta parada?")) return;
-      try {
-        await postJSON("/api/panel/cuts", { trip_ids: [segments[i].id, segments[i + 1].id] });
-        location.hash = `#/trayectos/${monthOf(t.start_ts)}`;
-      } catch (e) {
-        console.error(e);
-        alert("No se pudo separar el viaje");
-      }
+    // Paradas del viaje: cada una se puede separar (se vuelve a unir desde la lista). Sin confirm() ni
+    // alert(): la app del móvil es un WebView que no los muestra.
+    const stopLine = (st, i) => {
+      const link = el("a", { href: "#", class: "trip-join" }, "Separar aquí");
+      const text = el("span", { class: "num" }, `Parada de ${dur(st.duration_ms)} · ${hhmm(st.start_ts)}–${hhmm(st.end_ts)}`);
+      link.addEventListener("click", async (ev) => {
+        ev.preventDefault();
+        if (link.getAttribute("aria-disabled")) return;
+        link.setAttribute("aria-disabled", "true");
+        try {
+          await postJSON("/api/panel/cuts", { trip_ids: [segments[i].id, segments[i + 1].id] });
+          location.hash = `#/trayectos/${monthOf(t.start_ts)}`;
+        } catch (e) {
+          console.error(e);
+          link.removeAttribute("aria-disabled");
+          text.querySelector(".trip-join-err")?.remove();
+          text.append(el("span", { class: "trip-join-err", role: "alert" }, " No se pudo separar"));
+        }
+      });
+      return el("li", {}, text, link);
     };
-    if (stops.length) {
-      main.append(card(null, el("ul", { class: "trip-stops" }, stops.map((st, i) =>
-        el("li", {},
-          el("span", { class: "num" }, `Parada de ${dur(st.duration_ms)} · ${hhmm(st.start_ts)}–${hhmm(st.end_ts)}`),
-          el("a", { href: "#", class: "trip-join", onclick: (e) => { e.preventDefault(); cutAt(i); } }, "Separar aquí"))))));
-    }
+    if (stops.length) main.append(card(null, el("ul", { class: "trip-stops" }, stops.map(stopLine))));
     if (chipEls.length) {
       const q = parseInt(query && query.get("tramo"), 10);
       select(q >= 1 && q <= segments.length ? q - 1 : null);
