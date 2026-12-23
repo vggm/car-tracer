@@ -8,6 +8,7 @@ import dev.lnk.cartrace.contract.Record
 import dev.lnk.cartrace.core.FakeClocks
 import dev.lnk.cartrace.core.Session
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -22,6 +23,11 @@ import java.io.IOException
 private const val MASK_0100 = "41 00 18 38 80 01\r\r>"
 private const val MASK_0120 = "41 20 00 00 00 01\r\r>"
 private const val MASK_0140 = "41 40 00 00 00 00\r\r>"
+/** Like [MASK_0100] plus 0110 (MAF). */
+private const val MASK_MAF = "41 00 18 39 80 01\r\r>"
+private const val NO_DATA = "NO DATA\r\r>"
+/** Pause between steps for the fakes that answer in no time. */
+private const val PACE_MS = 100L
 
 /** Scripted transport: [failAfter] commands succeed, then every command throws IOException. */
 private class ScriptedTransport(
@@ -55,6 +61,10 @@ private class ScriptedTransport(
     var answer04: String = "44\r\r>"
     var failOn04 = false
     var rpmAnswer = "41 0C 1A F8\r\r>"
+    /** Replies that replace the scripted ones, by command. */
+    val answers = mutableMapOf<String, String>()
+    /** Accepts the expected-response count suffix; by default it gets the unknown-command reply. */
+    var counts = false
     private var count = 0
     private var lastSp = ""
     override suspend fun open() { openError?.let { throw it }; dead = false }
@@ -72,7 +82,9 @@ private class ScriptedTransport(
         if (cmd == "ATZ" || cmd == "ATE0") setupSeen = true
         timeouts.putIfAbsent(cmd, timeoutMs)
         if (cmd.startsWith("ATSP")) lastSp = cmd
-        return when (cmd) {
+        val bare = if (counts && cmd.length == 5 && cmd.startsWith("01")) cmd.dropLast(1) else cmd
+        answers[bare]?.let { return it }
+        return when (bare) {
             "ATZ" -> atzFirst?.also { atzFirst = null } ?: "ELM327 v1.5\r\r>"
             "ATDPN" -> "$dpn\r\r>"
             "0100" -> if (seq0100.isNotEmpty()) seq0100.removeAt(0) else if (deadProbe && !setupSeen) "BUS INIT:UNABLE TO CONNECT\r>" else if (timeoutOn0100 != null) throw IOException(timeoutOn0100) else if (lastSp == failOnSp || lastSp in failSps) "UNABLE TO CONNECT\r\r>" else on0100
@@ -87,6 +99,7 @@ private class ScriptedTransport(
             "0105" -> "41 05 5A\r\r>"
             "010B" -> "41 0B 63\r\r>"
             "0104" -> "41 04 40\r\r>"
+            "0110" -> "41 10 02 8F\r\r>"
             "0111" -> "41 11 33\r\r>"
             "015E" -> "NO DATA\r\r>"
             else -> "OK\r\r>"
@@ -106,12 +119,312 @@ class ObdSourceTest {
         emit = { r, _ -> records += r },
         sessionProvider = { session },
         nowMs = { currentTime },
+        cycleDelayMs = PACE_MS,
         delayFn = {},
     )
 
     private fun events() = records.filterIsInstance<EventRecord>().filter { it.event != Events.OBD_TRACE }
 
     private fun traces() = records.filterIsInstance<EventRecord>().filter { it.event == Events.OBD_TRACE }.map { it.detail!! }
+
+    /** Every command takes [ms] of virtual time, like a request on the K-line. */
+    private class Slow(private val inner: ElmTransport, private val ms: Long = 230) : ElmTransport {
+        override suspend fun open() = inner.open()
+        override suspend fun command(cmd: String, timeoutMs: Long): String {
+            delay(ms)
+            return inner.command(cmd, timeoutMs)
+        }
+        override fun close() = inner.close()
+    }
+
+    private val live = mutableListOf<Map<String, Double>>()
+    private val sent = mutableListOf<Pair<Long, String>>()
+
+    /** A source over a slow MAF-capable ECU that records when each command went out. */
+    private fun TestScope.liveSource(
+        onLive: (Map<String, Double>) -> Unit = { live += it },
+        factory: () -> ElmTransport,
+    ) = ObdSource(
+        transportFactory = {
+            val inner = Slow(factory())
+            object : ElmTransport by inner {
+                override suspend fun command(cmd: String, timeoutMs: Long): String {
+                    sent += currentTime to cmd
+                    return inner.command(cmd, timeoutMs)
+                }
+            }
+        },
+        clocks = FakeClocks(),
+        emit = { r, _ -> records += r },
+        sessionProvider = { session },
+        nowMs = { currentTime },
+        delayFn = {},
+        onLive = onLive,
+    )
+
+    private fun ecu(configure: ScriptedTransport.() -> Unit = {}) =
+        ScriptedTransport(mutableListOf(), on0100 = MASK_MAF).apply(configure)
+
+    /** Commands after the post-connect DTC read. */
+    private fun polled() = sent.map { it.second }.let { it.drop(it.indexOf("07") + 1) }
+
+    private fun obdRecords() = records.filterIsInstance<ObdRecord>().map { it.values }
+
+    private fun diags() = events().filter { it.event == Events.DIAG }.map { it.detail }
+
+    @Test
+    fun eachStepReadsRpmSpeedAndOneSlowerPidCoolantFirst() = runTest {
+        val src = liveSource { ecu() }
+        val job = launch { src.run() }
+        advanceTimeBy(12_000)
+        assertEquals(
+            listOf(
+                "010C1",
+                "010C", "010D", "0105", "ATRV",
+                "010C", "010D", "0104",
+                "010C", "010D", "010B",
+                "010C", "010D", "0110",
+                "010C", "010D", "0111",
+                "010C", "010D", "0104",
+            ),
+            polled().take(20),
+        )
+        job.cancel()
+    }
+
+    @Test
+    fun stepsFollowEachOtherWithoutAPause() = runTest {
+        val src = liveSource { ecu() }
+        val job = launch { src.run() }
+        advanceTimeBy(20_000)
+        val rpmAt = sent.filter { it.second == "010C" }.map { it.first }
+        // three 230 ms requests and at most a 1 ms yield (the voltage step has a fourth)
+        assertTrue(rpmAt.zipWithNext { a, b -> b - a }.drop(1).all { it in 690..700 })
+        job.cancel()
+    }
+
+    @Test
+    fun coolantIsReadAgainOnlyAfterFifteenSeconds() = runTest {
+        val src = liveSource { ecu() }
+        val job = launch { src.run() }
+        advanceTimeBy(60_000)
+        val gaps = sent.filter { it.second == "0105" }.map { it.first }.zipWithNext { a, b -> b - a }
+        assertEquals(3, gaps.size)
+        assertTrue(gaps.toString(), gaps.all { it in 15_000..16_000 })
+        job.cancel()
+    }
+
+    @Test
+    fun everyReadingIsPublishedAtOnce() = runTest {
+        val src = liveSource { ecu() }
+        val job = launch { src.run() }
+        advanceTimeBy(12_000)
+        assertEquals(
+            listOf("rpm", "speed_kmh", "coolant_c", "voltage_v", "rpm", "speed_kmh", "load_pct"),
+            live.take(7).map { it.keys.single() },
+        )
+        assertEquals(1726.0, live[0]["rpm"]!!, 0.01)
+        assertEquals(6.55, live.first { "maf_gps" in it }["maf_gps"]!!, 0.001)
+        job.cancel()
+    }
+
+    @Test
+    fun aFailingLiveCallbackDoesNotDisturbTheLink() = runTest {
+        val src = liveSource(onLive = { throw IllegalStateException("ui") }) { ecu() }
+        val job = launch { src.run() }
+        advanceTimeBy(12_000)
+        assertTrue(src.state.value is ObdState.Connected)
+        assertTrue(obdRecords().isNotEmpty())
+        job.cancel()
+    }
+
+    @Test
+    fun recordsKeepTheThreeSecondCadenceAndTheLatestValueOfEveryPid() = runTest {
+        val stamps = mutableListOf<Long>()
+        val src = ObdSource(
+            transportFactory = { Slow(ecu()) },
+            clocks = FakeClocks(),
+            emit = { r, _ -> if (r is ObdRecord) { stamps += currentTime; records += r } },
+            sessionProvider = { session },
+            nowMs = { currentTime },
+        )
+        val job = launch { src.run() }
+        advanceTimeBy(70_000)
+        assertTrue(stamps.zipWithNext { a, b -> b - a }.all { it in 3_000..4_000 })
+        val all = setOf("rpm", "speed_kmh", "coolant_c", "load_pct", "intake_kpa", "maf_gps", "throttle_pct")
+        obdRecords().drop(1).forEach { assertTrue(it.keys.toString(), it.keys.containsAll(all)) }
+        assertEquals(2, obdRecords().count { "voltage_v" in it })
+        job.cancel()
+    }
+
+    @Test
+    fun aValueThatStopsAnsweringLeavesTheRecords() = runTest {
+        val elm = ecu()
+        val src = liveSource { elm }
+        val job = launch { src.run() }
+        advanceTimeBy(10_000)
+        elm.answers["010C"] = NO_DATA
+        elm.answers["0105"] = NO_DATA
+        elm.answers["0110"] = NO_DATA
+        advanceTimeBy(4_000) // coolant is not due again yet: its last value is repeated
+        records.clear()
+        advanceTimeBy(3_500)
+        assertTrue(obdRecords().isNotEmpty())
+        obdRecords().forEach {
+            assertFalse("rpm" in it)
+            assertFalse("maf_gps" in it)
+            assertEquals(50.0, it["coolant_c"]!!, 0.01)
+        }
+        advanceTimeBy(10_000)
+        records.clear()
+        advanceTimeBy(3_500)
+        assertTrue(obdRecords().isNotEmpty())
+        obdRecords().forEach { assertFalse("coolant_c" in it) }
+        job.cancel()
+    }
+
+    @Test
+    fun acceptedCountSuffixIsUsedForPollingOnly() = runTest {
+        val elm = ecu { counts = true; rpmAnswer = "41 0C 00 00\r\r>" }
+        val src = liveSource { elm }
+        val job = launch { src.run() }
+        advanceTimeBy(10_000)
+        assertEquals(listOf("010C1", "010C1", "010D1", "01051", "ATRV", "010C1", "010D1", "01041"), polled().take(8))
+        sent.clear()
+        src.requestDtcClear("c1")
+        advanceTimeBy(3_000)
+        val commands = sent.map { it.second }
+        val clear = commands.indexOf("04")
+        assertEquals("010C", commands[clear - 1]) // the safety check asks without the suffix
+        assertEquals(listOf("03", "07"), commands.subList(clear + 1, clear + 3))
+        job.cancel()
+    }
+
+    @Test
+    fun rejectedCountSuffixIsNeverTriedAgain() = runTest {
+        var calls = 0
+        val src = liveSource {
+            if (calls++ == 0) ScriptedTransport(mutableListOf(), failAfter = 30) else ecu { counts = true }
+        }
+        val job = launch { src.run() }
+        advanceTimeBy(20_000)
+        assertEquals(2, calls)
+        assertEquals(1, sent.count { it.second.length == 5 && it.second.startsWith("01") })
+        job.cancel()
+    }
+
+    @Test
+    fun countSuffixThatThrowsFallsBackToThePlainCommand() = runTest {
+        val elm = ecu { counts = true }
+        val src = liveSource {
+            object : ElmTransport by elm {
+                override suspend fun command(cmd: String, timeoutMs: Long) =
+                    if (cmd == "010C1") throw IllegalStateException("clone") else elm.command(cmd, timeoutMs)
+            }
+        }
+        val job = launch { src.run() }
+        advanceTimeBy(8_000)
+        assertTrue(src.state.value is ObdState.Connected)
+        assertEquals(1, sent.count { it.second == "010C1" })
+        assertTrue(obdRecords().all { "rpm" in it })
+        job.cancel()
+    }
+
+    @Test
+    fun countSuffixTimeoutReconnectsAndStaysPlain() = runTest {
+        var calls = 0
+        val src = liveSource {
+            if (calls++ == 0) ScriptedTransport(mutableListOf(), timeoutOnceOn = "010C1") else ecu { counts = true }
+        }
+        val job = launch { src.run() }
+        advanceTimeBy(20_000)
+        assertTrue(src.state.value is ObdState.Connected)
+        assertEquals(1, sent.count { it.second == "010C1" })
+        assertTrue(obdRecords().isNotEmpty())
+        job.cancel()
+    }
+
+    @Test
+    fun countSuffixFailingSoonAfterTheTrialIsDropped() = runTest {
+        // the trial works, the next suffixed replies are unreadable
+        val elm = ecu { counts = true }
+        var suffixed = 0
+        val src = liveSource {
+            object : ElmTransport by elm {
+                override suspend fun command(cmd: String, timeoutMs: Long) =
+                    if (cmd.length == 5 && cmd.endsWith("1") && cmd.startsWith("01") && suffixed++ > 0) "?\r\r>"
+                    else elm.command(cmd, timeoutMs)
+            }
+        }
+        val job = launch { src.run() }
+        advanceTimeBy(8_000)
+        assertEquals(listOf("010C1", "010C1", "010D", "0105"), polled().take(4))
+        assertEquals(2, sent.count { it.second.length == 5 && it.second.startsWith("01") })
+        job.cancel()
+    }
+
+    @Test
+    fun linkDroppedSoonAfterTheTrialDropsTheSuffix() = runTest {
+        var calls = 0
+        val src = liveSource {
+            if (calls++ == 0) ScriptedTransport(mutableListOf(), timeoutOnceOn = "010D1").apply { counts = true }
+            else ecu { counts = true }
+        }
+        val job = launch { src.run() }
+        advanceTimeBy(20_000)
+        assertTrue(src.state.value is ObdState.Connected)
+        assertEquals(1, sent.count { it.second == "010D1" })
+        assertEquals(2, sent.count { it.second == "010C1" }) // the trial and the first step
+        job.cancel()
+    }
+
+    @Test
+    fun linkDroppedLaterKeepsTheSuffix() = runTest {
+        var calls = 0
+        val first = ecu { counts = true }
+        val src = liveSource {
+            if (calls++ > 0) ecu { counts = true }
+            else object : ElmTransport by first {
+                var steps = 0
+                override suspend fun command(cmd: String, timeoutMs: Long) =
+                    if (cmd == "010D1" && steps++ == 30) throw IOException("gone") else first.command(cmd, timeoutMs)
+            }
+        }
+        val job = launch { src.run() }
+        advanceTimeBy(40_000)
+        assertEquals("010D1", sent.last { it.second.startsWith("010D") }.second)
+        job.cancel()
+    }
+
+    @Test
+    fun stepTimeIsReportedOncePerConnection() = runTest {
+        val src = liveSource { ecu { counts = true } }
+        val job = launch { src.run() }
+        advanceTimeBy(13_000)
+        assertEquals(emptyList<String?>(), diags()) // 19 steps at most
+        advanceTimeBy(30_000)
+        assertEquals(listOf("obd.poll count=on step_ms=690"), diags())
+        job.cancel()
+    }
+
+    @Test
+    fun stepReportSaysWhenTheSuffixIsOffAndRepeatsAfterReconnecting() = runTest {
+        var calls = 0
+        val src = liveSource {
+            val first = calls++ == 0
+            val inner = ecu()
+            if (!first) inner
+            else object : ElmTransport by inner {
+                var reads = 0
+                override suspend fun command(cmd: String, timeoutMs: Long) =
+                    if (cmd == "010D" && reads++ == 25) throw IOException("gone") else inner.command(cmd, timeoutMs)
+            }
+        }
+        val job = launch { src.run() }
+        advanceTimeBy(60_000)
+        assertEquals(List(2) { "obd.poll count=off step_ms=690" }, diags())
+        job.cancel()
+    }
 
     @Test
     fun initSequenceAndConnectedEvent() = runTest {
@@ -232,7 +545,7 @@ class ObdSourceTest {
         var calls = 0
         val src = source {
             when (calls++) {
-                0 -> ScriptedTransport(mutableListOf(), failAfter = 40)
+                0 -> ScriptedTransport(mutableListOf(), failAfter = 30)
                 else -> ScriptedTransport(mutableListOf(), openError = IOException("gone"))
             }
         }
@@ -455,6 +768,7 @@ class ObdSourceTest {
         protocolStore = store,
         adapterAddress = "AA:BB",
         protocolPreference = pref,
+        cycleDelayMs = PACE_MS,
         delayFn = {},
     )
 
@@ -1130,7 +1444,7 @@ class ObdSourceTest {
     fun lostTraceIsTruncatedInTheMiddleKeepingTheError() = runTest {
         val src = source {
             object : ElmTransport {
-                val inner = ScriptedTransport(mutableListOf(), failAfter = 40, lostMessage = "link lost")
+                val inner = ScriptedTransport(mutableListOf(), failAfter = 30, lostMessage = "link lost")
                 override suspend fun open() = inner.open()
                 override suspend fun command(cmd: String, timeoutMs: Long) =
                     inner.command(cmd, timeoutMs).replace("\r\r>", "Y".repeat(700) + "\r\r>")

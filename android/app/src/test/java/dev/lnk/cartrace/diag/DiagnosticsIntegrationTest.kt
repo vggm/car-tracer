@@ -57,7 +57,8 @@ class DiagnosticsIntegrationTest {
             val json = ContractJson.encodeToString(Record.serializer(), r)
             assertEquals(r, ContractJson.decodeFromString(Record.serializer(), json))
         }
-        val diagText = records.filterIsInstance<EventRecord>().first { it.event == Events.DIAG }.detail!!
+        val diagText = records.filterIsInstance<EventRecord>()
+            .first { it.event == Events.DIAG && !it.detail!!.startsWith("obd.poll") }.detail!!
         assertTrue(diagText.startsWith("gps.no_fix "))
         assertTrue("<mac>" in diagText)
         job.cancel()

@@ -464,7 +464,6 @@ class TelemetryService : Service() {
                 clocks = graph.clocks,
                 emit = { record, stamp ->
                     graph.queue.add(record, stamp)
-                    if (record is ObdRecord) Status.mergeLiveObd(record.values, SystemClock.elapsedRealtime())
                     if (record is ObdRecord && record.values.keys.any { it != "voltage_v" }) {
                         mark(record.session_id, Milestone.OBD)
                     }
@@ -476,6 +475,9 @@ class TelemetryService : Service() {
                 protocolPreference = snap.obdProtocol,
                 handledScans = handledScans,
                 probeOnce = atppsProbed,
+                // The simulator answers at once: pause as a real K-line step would take.
+                cycleDelayMs = if (snap.simulated) SIM_STEP_MS else 1,
+                onLive = { Status.mergeLiveObd(it, SystemClock.elapsedRealtime()) },
             )
             currentObd = obd
             coroutineScope {
@@ -634,6 +636,7 @@ class TelemetryService : Service() {
         const val KEY_LAST_EXIT_REPORTED = "last_exit_reported_ms"
         const val CHANNEL_ID = "telemetry"
         const val NOTIFICATION_ID = 307
+        const val SIM_STEP_MS = 700L
         const val SLEEP_TICK_MS = 5_000L
         const val NOTIFY_EVERY_MS = 10_000L
         const val HEALTH_EVERY_MS = 300_000L
