@@ -98,3 +98,17 @@ export function approxText({ state, last_ts, point }) {
   if (last_ts - point.ts <= GPS_GAP_MS && point.acc_m <= DOUBT_ACC_M) return "";
   return `Posición aproximada: última señal GPS a las ${hhmm(point.ts)}`;
 }
+
+// The dot glides to a new fix, unless there is nothing on screen to start from,
+// nobody would see it, motion is unwanted or the jump is too long.
+const JUMP_M = 200;
+
+export function shouldGlide(from, to, { hidden, reducedMotion }) {
+  return !!from && !hidden && !reducedMotion && distanceM(from, to) <= JUMP_M;
+}
+
+// Where the dot is `elapsed` ms into a linear glide of `duration` ms.
+export function glide(from, to, elapsed, duration) {
+  const k = elapsed >= duration ? 1 : Math.max(0, elapsed / duration);
+  return { lat: from.lat + (to.lat - from.lat) * k, lon: from.lon + (to.lon - from.lon) * k };
+}
