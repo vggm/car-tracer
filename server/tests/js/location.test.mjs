@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   isLive, stateLabel, directionsUrl, subtitle, agoText,
   distanceM, bearingDeg, turnTo, phoneInfo, boundsAround, approxText, shouldGlide, glide,
+  shareText, shareHref,
 } from "../../app/web/js/locationlogic.js";
 
 test("isLive", () => {
@@ -123,6 +124,20 @@ test("approxText: only when parked with a stale or vague point", () => {
   assert.notEqual(approxText(d("parked", 0, 31)), "");
   assert.equal(approxText(d("moving", 600_000, 45)), "");
   assert.equal(approxText({ state: "parked", last_ts: last, point: null }), "");
+});
+
+test("shareText: the car's position, saying when it is approximate", () => {
+  const last = Date.parse("2026-01-15T12:00:00Z");
+  const d = (acc_m) => ({ state: "parked", last_ts: last, point: { ...CAR, ts: last, acc_m } });
+  const url = "https://www.google.com/maps/search/?api=1&query=10.000000,20.000000";
+  assert.equal(shareText(d(5)), `El coche está aparcado aquí: ${url}`);
+  assert.equal(shareText(d(45)), `El coche está aparcado aquí (posición aproximada): ${url}`);
+});
+
+test("shareHref: only for an app that says it can share", () => {
+  const text = "a b: https://x/?api=1&query=10,20";
+  assert.equal(shareHref(text, "Mozilla/5.0 (Linux; Android 14) CarTracePanel/2"), `cartrace://share?text=${encodeURIComponent(text)}`);
+  assert.equal(shareHref(text, "Mozilla/5.0 (Linux; Android 14) Chrome"), null);
 });
 
 test("glide: linear from start to end, clamped outside", () => {

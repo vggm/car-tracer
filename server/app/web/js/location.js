@@ -4,10 +4,11 @@ import { onThemeChange } from "./theme.js";
 import { addBasemap, createMap } from "./basemap.js";
 import { n0 } from "./fmt.js";
 import { createPhoneView } from "./phone.js";
-import { isLive, stateLabel, directionsUrl, subtitle } from "./locationlogic.js";
+import { isLive, stateLabel, directionsUrl, subtitle, shareText, shareHref } from "./locationlogic.js";
 
 const POLL_MS = 10000;
 const IDLE_POLL_MS = 30000; // not live: still notice that the car has started
+const SHARE_LABEL = "Compartir ubicación";
 const TOUCH = ["pointerdown", "wheel", "keydown"];
 const PARKED_GROUP = new Set(["parked", "no_signal"]);
 const NS = "http://www.w3.org/2000/svg";
@@ -23,6 +24,33 @@ const liveIcon = () => L.divIcon({
   className: "loc-icon", iconSize: [22, 22], iconAnchor: [11, 11],
   html: `<div class="loc-live"><span class="loc-halo"></span><span class="loc-core"></span></div>`,
 });
+
+function copyText(text) {
+  const area = el("textarea", { class: "loc-copy", readonly: true, "aria-hidden": "true" });
+  area.value = text;
+  document.body.append(area);
+  area.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}
+
+// A link the app turns into its share sheet; elsewhere, a button that copies.
+function shareControl(text) {
+  const href = shareHref(text, navigator.userAgent);
+  if (href) return el("a", { class: "btn loc-share", href }, SHARE_LABEL);
+  let back = null;
+  const button = el("button", { class: "btn loc-share", type: "button", onclick: () => {
+    button.textContent = copyText(text) ? "Enlace copiado" : "No se pudo copiar";
+    clearTimeout(back);
+    back = setTimeout(() => { button.textContent = SHARE_LABEL; }, 2000);
+  } }, SHARE_LABEL);
+  return button;
+}
 
 function infoCard(data) {
   const live = isLive(data.state);
@@ -54,6 +82,7 @@ function infoCard(data) {
         return s;
       })(), "Cómo llegar"));
   }
+  if (!nil(data.point) && data.state === "parked") card.append(shareControl(shareText(data)));
   if (nil(data.point)) card.append(el("p", { class: "loc-nogps" }, "Sin posición GPS todavía"));
   return card;
 }

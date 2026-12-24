@@ -714,6 +714,8 @@ a.mp-btn:hover { background: var(--surface-2); }
   background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none;
 }
 .loc-go svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.loc-share { display: flex; align-items: center; justify-content: center; width: 100%; margin-top: 0.533rem; text-decoration: none; }
+.loc-copy { position: fixed; top: 0; left: 0; opacity: 0; }
 .leaflet-div-icon.loc-icon, .loc-icon { background: none; border: none; }
 .loc-pin svg { display: block; width: 34px; height: 34px; overflow: visible; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
 .loc-pin-body { fill: var(--accent); stroke: var(--on-accent); stroke-width: 1.2; }

@@ -98,6 +98,18 @@ export function approxText({ state, last_ts, point }) {
   return `Posición aproximada: última señal GPS a las ${hhmm(point.ts)}`;
 }
 
+// What gets shared: where the car is, never where the phone is.
+export function shareText(data) {
+  const url = `https://www.google.com/maps/search/?api=1&query=${c6(data.point.lat)},${c6(data.point.lon)}`;
+  const doubt = approxText(data) ? " (posición aproximada)" : "";
+  return `El coche está aparcado aquí${doubt}: ${url}`;
+}
+
+// The panel is plain HTTP (no navigator.share): the app opens the share sheet on this link.
+export function shareHref(text, ua) {
+  return /CarTracePanel\//.test(ua) ? `cartrace://share?text=${encodeURIComponent(text)}` : null;
+}
+
 // The dot glides to a new fix, unless there is nothing on screen to start from,
 // nobody would see it, motion is unwanted or the jump is too long.
 const JUMP_M = 200;
