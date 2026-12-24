@@ -29,6 +29,8 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(getColor(R.color.panel_bg))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            // The page offers native sharing only when it sees this.
+            settings.userAgentString += " CarTracePanel/${BuildConfig.VERSION_NAME}"
             webViewClient = PanelClient()
         }
         setContentView(webView)
@@ -75,11 +77,20 @@ class MainActivity : ComponentActivity() {
         webView.loadUrl(BuildConfig.PANEL_URL)
     }
 
+    private fun share(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, null))
+    }
+
     private inner class PanelClient : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
             if (PanelLinks.isRetry(url)) {
                 retry()
+                return true
+            }
+            PanelLinks.shareText(url)?.let {
+                share(it)
                 return true
             }
             if (PanelLinks.isInternal(url, BuildConfig.PANEL_URL)) return false
