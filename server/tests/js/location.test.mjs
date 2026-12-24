@@ -73,7 +73,7 @@ test("turnTo takes the short way round", () => {
 });
 
 test("phoneInfo texts", () => {
-  const far = (distance, extra = {}) => phoneInfo({ distance, acc: 5, heading: 0, moving: false, ...extra });
+  const far = (distance, extra = {}) => phoneInfo({ distance, acc: 5, heading: 0, ...extra });
   assert.equal(far(140).title, "A 140 m del coche");
   assert.equal(far(140).sub, "2 min andando · sigue la flecha");
   assert.equal(far(20).sub, "1 min andando · sigue la flecha");
@@ -84,7 +84,7 @@ test("phoneInfo texts", () => {
 });
 
 test("phoneInfo next to the car", () => {
-  const at = (distance, acc) => phoneInfo({ distance, acc, heading: 0, moving: false });
+  const at = (distance, acc) => phoneInfo({ distance, acc, heading: 0 });
   assert.equal(at(15, 5).title, "Estás junto al coche");
   assert.equal(at(15, 5).sub, "");
   assert.equal(at(16, 5).near, false);
@@ -95,7 +95,7 @@ test("phoneInfo next to the car", () => {
 });
 
 test("phoneInfo arrow, line and map", () => {
-  const base = { distance: 140, acc: 5, heading: 30, moving: false };
+  const base = { distance: 140, acc: 5, heading: 30 };
   const on = phoneInfo(base);
   assert.deepEqual([on.arrow, on.line, on.map], [true, true, true]);
   assert.equal(phoneInfo({ ...base, heading: null }).arrow, false);
@@ -106,9 +106,6 @@ test("phoneInfo arrow, line and map", () => {
   const beyond = phoneInfo({ ...base, distance: 2001 });
   assert.deepEqual([beyond.arrow, beyond.line, beyond.map, beyond.sub], [false, false, false, ""]);
   assert.equal(beyond.title, "A 2,0 km del coche");
-
-  const moving = phoneInfo({ ...base, moving: true });
-  assert.deepEqual([moving.arrow, moving.line, moving.map, moving.sub], [false, false, true, ""]);
 });
 
 test("boundsAround keeps the car in the centre, so the view does not give away the phone's direction", () => {

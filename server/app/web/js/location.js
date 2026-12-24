@@ -7,6 +7,7 @@ import { createPhoneView } from "./phone.js";
 import { isLive, stateLabel, directionsUrl, subtitle } from "./locationlogic.js";
 
 const POLL_MS = 10000;
+const IDLE_POLL_MS = 30000; // not live: still notice that the car has started
 const TOUCH = ["pointerdown", "wheel", "keydown"];
 const PARKED_GROUP = new Set(["parked", "no_signal"]);
 const NS = "http://www.w3.org/2000/svg";
@@ -131,8 +132,8 @@ export async function render(root, params, query) {
 
   function schedule() {
     clearTimer();
-    if (!alive() || !last || !isLive(last.state) || document.visibilityState === "hidden") return;
-    timer = setTimeout(() => refresh(false), POLL_MS);
+    if (!alive() || !last || document.visibilityState === "hidden") return;
+    timer = setTimeout(() => refresh(false), isLive(last.state) ? POLL_MS : IDLE_POLL_MS);
   }
 
   async function refresh(initial) {

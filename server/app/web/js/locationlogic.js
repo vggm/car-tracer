@@ -74,16 +74,15 @@ export function turnTo(prev, target) {
   return from + ((((target - from) % 360) + 540) % 360) - 180;
 }
 
-export function phoneInfo({ distance, acc, heading, moving }) {
+export function phoneInfo({ distance, acc, heading }) {
   const m = Math.round(distance);
   const near = distance <= NEAR_M || (acc <= NEAR_MAX_ACC_M && distance <= acc);
   const map = distance <= MAP_MAX_M;
-  const guide = map && !moving;
-  const arrow = guide && heading !== null && heading !== undefined;
+  const arrow = map && heading !== null && heading !== undefined;
   const title = near ? "Estás junto al coche" : `A ${m < 1000 ? `${m} m` : `${n1(distance / 1000)} km`} del coche`;
   const walk = `${Math.max(1, Math.round(distance / WALK_M_PER_MIN))} min andando`;
-  const sub = near || !guide ? "" : arrow ? `${walk} · sigue la flecha` : walk;
-  return { title, sub, near, map, arrow, line: guide && !near };
+  const sub = near || !map ? "" : arrow ? `${walk} · sigue la flecha` : walk;
+  return { title, sub, near, map, arrow, line: map && !near };
 }
 
 // Bounds holding both points with the car in the centre: the map tiles requested
