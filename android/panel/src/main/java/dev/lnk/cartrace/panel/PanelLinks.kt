@@ -1,12 +1,32 @@
 package dev.lnk.cartrace.panel
 
 import java.net.URI
+import java.net.URLDecoder
 
 /** Pure URL decisions for the WebView, kept free of Android types so they are unit-testable. */
 object PanelLinks {
     const val RETRY_URL = "cartrace://retry"
 
     fun isRetry(url: String): Boolean = url == RETRY_URL
+
+    /** The text of "cartrace://share?text=…", decoded; null for any other URL or an empty text. */
+    fun shareText(url: String): String? = try {
+        val uri = URI(url)
+        if (uri.scheme != "cartrace" || uri.rawAuthority != "share" || !uri.rawPath.isNullOrEmpty()) {
+            null
+        } else {
+            uri.rawQuery?.split('&')
+                ?.firstOrNull { it.startsWith("text=") }
+                ?.removePrefix("text=")
+                // URLDecoder is for forms, where "+" is a space; here it is a plain "+".
+                ?.let { URLDecoder.decode(it.replace("+", "%2B"), Charsets.UTF_8) }
+                ?.takeIf { it.isNotEmpty() }
+        }
+    } catch (e: java.net.URISyntaxException) {
+        null
+    } catch (e: IllegalArgumentException) {
+        null
+    }
 
     /** True when [url] has the same scheme, host and port as [panelUrl]. */
     fun isInternal(url: String, panelUrl: String): Boolean {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   isLive, stateLabel, directionsUrl, subtitle, agoText,
   distanceM, bearingDeg, turnTo, phoneInfo, boundsAround, approxText, shouldGlide, glide,
+  shareText, shareHref,
 } from "../../app/web/js/locationlogic.js";
 
 test("isLive", () => {
@@ -73,7 +74,7 @@ test("turnTo takes the short way round", () => {
 });
 
 test("phoneInfo texts", () => {
-  const far = (distance, extra = {}) => phoneInfo({ distance, acc: 5, heading: 0, moving: false, ...extra });
+  const far = (distance, extra = {}) => phoneInfo({ distance, acc: 5, heading: 0, ...extra });
   assert.equal(far(140).title, "A 140 m del coche");
   assert.equal(far(140).sub, "2 min andando · sigue la flecha");
   assert.equal(far(20).sub, "1 min andando · sigue la flecha");
@@ -84,7 +85,7 @@ test("phoneInfo texts", () => {
 });
 
 test("phoneInfo next to the car", () => {
-  const at = (distance, acc) => phoneInfo({ distance, acc, heading: 0, moving: false });
+  const at = (distance, acc) => phoneInfo({ distance, acc, heading: 0 });
   assert.equal(at(15, 5).title, "Estás junto al coche");
   assert.equal(at(15, 5).sub, "");
   assert.equal(at(16, 5).near, false);
@@ -95,7 +96,7 @@ test("phoneInfo next to the car", () => {
 });
 
 test("phoneInfo arrow, line and map", () => {
-  const base = { distance: 140, acc: 5, heading: 30, moving: false };
+  const base = { distance: 140, acc: 5, heading: 30 };
   const on = phoneInfo(base);
   assert.deepEqual([on.arrow, on.line, on.map], [true, true, true]);
   assert.equal(phoneInfo({ ...base, heading: null }).arrow, false);
@@ -106,9 +107,6 @@ test("phoneInfo arrow, line and map", () => {
   const beyond = phoneInfo({ ...base, distance: 2001 });
   assert.deepEqual([beyond.arrow, beyond.line, beyond.map, beyond.sub], [false, false, false, ""]);
   assert.equal(beyond.title, "A 2,0 km del coche");
-
-  const moving = phoneInfo({ ...base, moving: true });
-  assert.deepEqual([moving.arrow, moving.line, moving.map, moving.sub], [false, false, true, ""]);
 });
 
 test("boundsAround keeps the car in the centre, so the view does not give away the phone's direction", () => {
@@ -126,6 +124,20 @@ test("approxText: only when parked with a stale or vague point", () => {
   assert.notEqual(approxText(d("parked", 0, 31)), "");
   assert.equal(approxText(d("moving", 600_000, 45)), "");
   assert.equal(approxText({ state: "parked", last_ts: last, point: null }), "");
+});
+
+test("shareText: the car's position, saying when it is approximate", () => {
+  const last = Date.parse("2026-01-15T12:00:00Z");
+  const d = (acc_m) => ({ state: "parked", last_ts: last, point: { ...CAR, ts: last, acc_m } });
+  const url = "https://www.google.com/maps/search/?api=1&query=10.000000,20.000000";
+  assert.equal(shareText(d(5)), `El coche está aparcado aquí: ${url}`);
+  assert.equal(shareText(d(45)), `El coche está aparcado aquí (posición aproximada): ${url}`);
+});
+
+test("shareHref: only for an app that says it can share", () => {
+  const text = "a b: https://x/?api=1&query=10,20";
+  assert.equal(shareHref(text, "Mozilla/5.0 (Linux; Android 14) CarTracePanel/2"), `cartrace://share?text=${encodeURIComponent(text)}`);
+  assert.equal(shareHref(text, "Mozilla/5.0 (Linux; Android 14) Chrome"), null);
 });
 
 test("glide: linear from start to end, clamped outside", () => {

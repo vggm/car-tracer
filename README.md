@@ -96,7 +96,7 @@ CAR_TRACE_INGEST_TOKEN=<token> python3 tools/simulate_drive.py --url https://<se
 | Path | Content |
 | --- | --- |
 | `android/` | Android app in Kotlin with Jetpack Compose, Room, OkHttp and coroutines. minSdk 33, targetSdk 34 |
-| `android/panel/` | The «Car Trace» phone app: opens the web panel full screen in a WebView and shows where the phone is relative to the car |
+| `android/panel/` | The «Car Trace» phone app: opens the web panel full screen in a WebView and shows where the phone is relative to the parked car |
 | `server/` | Ingest API, web panel (JSON API in `app/panel/`, static site in `app/web/`) and Telegram bot in Python 3.12 (FastAPI, pydantic, httpx), managed with uv |
 | `docker-compose.yml` | Deployment of the two containers (`car-trace-api` and `car-trace-bot`) |
 | `tools/simulate_drive.py` | Simulates a trip and sends it to the server (stdlib only) |

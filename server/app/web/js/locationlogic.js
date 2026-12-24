@@ -74,16 +74,15 @@ export function turnTo(prev, target) {
   return from + ((((target - from) % 360) + 540) % 360) - 180;
 }
 
-export function phoneInfo({ distance, acc, heading, moving }) {
+export function phoneInfo({ distance, acc, heading }) {
   const m = Math.round(distance);
   const near = distance <= NEAR_M || (acc <= NEAR_MAX_ACC_M && distance <= acc);
   const map = distance <= MAP_MAX_M;
-  const guide = map && !moving;
-  const arrow = guide && heading !== null && heading !== undefined;
+  const arrow = map && heading !== null && heading !== undefined;
   const title = near ? "Estás junto al coche" : `A ${m < 1000 ? `${m} m` : `${n1(distance / 1000)} km`} del coche`;
   const walk = `${Math.max(1, Math.round(distance / WALK_M_PER_MIN))} min andando`;
-  const sub = near || !guide ? "" : arrow ? `${walk} · sigue la flecha` : walk;
-  return { title, sub, near, map, arrow, line: guide && !near };
+  const sub = near || !map ? "" : arrow ? `${walk} · sigue la flecha` : walk;
+  return { title, sub, near, map, arrow, line: map && !near };
 }
 
 // Bounds holding both points with the car in the centre: the map tiles requested
@@ -97,6 +96,18 @@ export function approxText({ state, last_ts, point }) {
   if (state !== "parked" || !point) return "";
   if (last_ts - point.ts <= GPS_GAP_MS && point.acc_m <= DOUBT_ACC_M) return "";
   return `Posición aproximada: última señal GPS a las ${hhmm(point.ts)}`;
+}
+
+// What gets shared: where the car is, never where the phone is.
+export function shareText(data) {
+  const url = `https://www.google.com/maps/search/?api=1&query=${c6(data.point.lat)},${c6(data.point.lon)}`;
+  const doubt = approxText(data) ? " (posición aproximada)" : "";
+  return `El coche está aparcado aquí${doubt}: ${url}`;
+}
+
+// The panel is plain HTTP (no navigator.share): the app opens the share sheet on this link.
+export function shareHref(text, ua) {
+  return /CarTracePanel\//.test(ua) ? `cartrace://share?text=${encodeURIComponent(text)}` : null;
 }
 
 // The dot glides to a new fix, unless there is nothing on screen to start from,

@@ -34,6 +34,8 @@ export function createPhoneView() {
   const sub = el("div", { class: "loc-sub" });
   const near = el("div", { class: "loc-near" }, arrow, el("div", {}, title, sub));
   const onTouch = () => { touched = true; };
+  // The phone's position and distance are shown only next to a parked car.
+  const parked = () => car?.state === "parked" && !!car.point;
 
   const action = (text, message, cls) =>
     el("button", { class: cls, type: "button", onclick: () => port.postMessage(message) }, text);
@@ -111,14 +113,14 @@ export function createPhoneView() {
       if (info.line) layers.line.addTo(map);
       else layers.line.remove();
     }
-    if (!fitted && !touched && car.state !== "moving") {
+    if (!fitted && !touched) {
       fitted = true;
       map.fitBounds(boundsAround(car.point, pos), { padding: [30, 30], maxZoom: 17 });
     }
   }
 
   function paint() {
-    if (!port || !card || !car?.point) {
+    if (!port || !card || !parked()) {
       block.remove();
       note.remove();
       clearLayers();
@@ -131,7 +133,7 @@ export function createPhoneView() {
     let info = null;
     if (pos) {
       const distance = distanceM(pos, car.point);
-      info = phoneInfo({ distance, acc: pos.acc_m, heading: pos.heading, moving: car.state === "moving" });
+      info = phoneInfo({ distance, acc: pos.acc_m, heading: pos.heading });
       title.textContent = info.title;
       sub.textContent = info.sub;
       arrow.hidden = !info.arrow;
@@ -161,9 +163,9 @@ export function createPhoneView() {
     m[listen]("zoomend", onZoomEnd);
   }
 
-  // Sensors run only while there is a car to point at and the page is on screen.
+  // Sensors run only while there is a parked car to point at and the page is on screen.
   function start() {
-    if (active || !port || !car?.point || document.visibilityState === "hidden") return;
+    if (active || !port || !parked() || document.visibilityState === "hidden") return;
     active = true;
     port.postMessage("start");
   }
@@ -177,7 +179,7 @@ export function createPhoneView() {
     connected() { active = false; start(); paint(); },
     message(msg) {
       if (msg.perm) { perm = msg.perm; if (perm !== "granted") pos = null; }
-      else { perm = "granted"; pos = msg; }
+      else { perm = "granted"; pos = parked() ? msg : null; } // a late reading is dropped
       paint();
     },
   };
@@ -195,7 +197,12 @@ export function createPhoneView() {
       }
       map = newMap;
       mapCard = newMapCard;
-      if (car.point) start(); else stop();
+      if (parked()) start();
+      else {
+        stop();
+        pos = null; // too old for the next parking
+        fitted = false;
+      }
       paint();
     },
     start,
